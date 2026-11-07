@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>品目管理</h1>
+
+<h3>品目を追加</h3>
+<form method="post" action="/items/add">
+  名前: <input type="text" name="name" required>
+  種類: <select name="category"><option>アメニティ</option><option>食材</option></select>
+  初期在庫: <input type="number" name="stock" value="0" min="0">
+  1人あたり: <input type="number" step="0.1" name="per_guest" value="1">
+  最小在庫: <input type="number" name="min_stock" value="0">
+  納品日数: <input type="number" name="lead_days" value="1">
+  保存日数: <input type="number" name="shelf_life_days" min="1"
+                   placeholder="未設定なら期限なし" title="入荷日から期限までの日数">
+  期限: <input type="date" name="expiry">
+  <button>追加</button>
+</form>
+
+<h3>品目一覧</h3>
+<table>
+  <tr><th>品目</th><th>種類</th><th>在庫合計</th><th>1人あたり / 最小在庫 / 納品日数 / 保存日数</th><th>削除</th></tr>
+  {% for it in items %}
+  <tr>
+    <td>{{ it.name }}</td>
+    <td>{{ it.category }}</td>
+    <td>{{ it.stock }}</td>
+    <td>
+      <form method="post" action="/items/{{ it.id }}/edit">
+        <input type="number" step="0.1" name="per_guest" value="{{ it.per_guest }}">
+        <input type="number" name="min_stock" value="{{ it.min_stock }}">
+        <input type="number" name="lead_days" value="{{ it.lead_days }}">
+        <input type="number" name="shelf_life_days" min="1"
+               value="{{ it.shelf_life_days or '' }}" placeholder="保存日数"
+               title="入荷日から期限までの日数。未設定なら自動期限なし">
+        <button>保存</button>
+      </form>
+    </td>
+    <td>
+      <form method="post" action="/items/{{ it.id }}/delete" onsubmit="return confirm('削除しますか？')">
+        <button class="danger">削除</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+<p>保存日数を設定すると、入荷日から期限を自動計算します。商品に表示された期限を入力した場合は、その日付が優先されます。未設定の商品は自動期限なしです。設定変更はこれから入荷するロットに適用されます。</p>
+<p>在庫数量と期限は、発注提案画面の「在庫更新」または入荷確認でロットごとに管理できます。</p>
+{% endblock %}

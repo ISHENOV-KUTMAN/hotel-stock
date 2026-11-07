@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>在庫・発注提案</title>
+  <style>
+    body { font-family: sans-serif; max-width: 1000px; margin: 0 auto; padding: 0 10px 40px; }
+    nav { background: #156082; padding: 10px; margin-bottom: 20px; }
+    nav a, nav span { color: white; margin-right: 14px; text-decoration: none; }
+    nav .right { float: right; margin-right: 0; }
+    table { border-collapse: collapse; width: 100%; margin: 10px 0 20px; }
+    th, td { border: 1px solid #ccc; padding: 6px; text-align: center; }
+    th { background: #156082; color: white; }
+    .order { color: #c00; font-weight: bold; }
+    .low { background: #fff3cd; }
+    .neg { background: #f8d7da; color: #c00; font-weight: bold; }
+    .soon { background: #fff3cd; }
+    .expired { background: #f8d7da; color: #c00; font-weight: bold; }
+    .flash { background: #e7f1ff; border: 1px solid #99c; padding: 8px; margin-bottom: 10px; }
+    .hk { background: #f1f8e9; border: 1px solid #9c9; padding: 10px; margin-bottom: 15px; }
+    .tab { display: inline-block; padding: 6px 16px; border: 1px solid #156082; color: #156082;
+           text-decoration: none; margin-right: 4px; border-radius: 4px; }
+    .tab.active { background: #156082; color: white; }
+    input[type=number] { width: 70px; }
+    .box { display: inline-block; vertical-align: top; margin-right: 30px; }
+    .danger { color: #c00; }
+    .password-field { display: inline-flex; gap: 4px; align-items: center; }
+    .password-field input { max-width: 240px; }
+  </style>
+</head>
+<body>
+  <nav>
+    {% if session.user %}
+      <a href="/">発注提案</a>
+      {% if session.role == 'admin' %}
+        <a href="/items">品目管理</a>
+        <a href="/factors">係数設定</a>
+        <a href="/reservations">予約CSV</a>
+      {% endif %}
+      <span class="right">
+        {{ session.user }}（{{ '管理者' if session.role == 'admin' else 'スタッフ' }}）
+        <a href="/change-password">パスワード変更</a>
+        <a href="/logout">ログアウト</a>
+      </span>
+    {% else %}
+      <span>在庫・発注提案システム</span>
+    {% endif %}
+  </nav>
+
+  {% for m in get_flashed_messages() %}
+    <div class="flash">{{ m }}</div>
+  {% endfor %}
+
+  {% block content %}{% endblock %}
+  <script>
+    document.querySelectorAll("[data-password-toggle]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const input = document.getElementById(button.dataset.passwordToggle);
+        const visible = input.type === "password";
+        input.type = visible ? "text" : "password";
+        button.textContent = visible ? "隠す" : "表示";
+        button.setAttribute("aria-pressed", String(visible));
+      });
+    });
+  </script>
+</body>
+</html>

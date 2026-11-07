@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>係数設定</h1>
+<p>予約人数に掛ける係数です。「有効人数 ＝ 人数 × 団体/個人の係数 × 年代の係数」で計算し、発注数に反映されます。
+CSVにない名前は係数 1.0 として扱います。下の数値はサンプルです。</p>
+
+<table>
+  <tr><th>種類</th><th>名前</th><th>係数</th><th>削除</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td>{{ '団体/個人' if r.kind == 'group_type' else '年代' }}</td>
+    <td>{{ r.label }}</td>
+    <td>
+      <form method="post" action="/factors/{{ r.id }}/edit">
+        <input type="number" step="0.05" name="factor" value="{{ r.factor }}">
+        <button>保存</button>
+      </form>
+    </td>
+    <td>
+      <form method="post" action="/factors/{{ r.id }}/delete" onsubmit="return confirm('削除しますか？')">
+        <button class="danger">削除</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+
+<h3>係数を追加</h3>
+<form method="post" action="/factors/add">
+  種類: <select name="kind">
+    <option value="group_type">団体/個人</option>
+    <option value="age_group">年代</option>
+  </select>
+  名前: <input type="text" name="label" required>
+  係数: <input type="number" step="0.05" name="factor" value="1.0">
+  <button>追加</button>
+</form>
+{% endblock %}

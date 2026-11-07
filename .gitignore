@@ -1,0 +1,19 @@
+# 仮想環境
+venv/
+.venv/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# 秘密の値・データベース（GitHubに上げない）
+.env
+*.db
+stock_backup_*.db
+
+# エディタ
+.vscode/
+app_old.py
+app_backup.py
+setup_release.py

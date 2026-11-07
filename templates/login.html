@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>ログイン</h1>
+<form method="post">
+  <p>ユーザー名: <input type="text" name="username" required></p>
+  <p>パスワード:
+    <span class="password-field">
+      <input id="login-password" type="password" name="password" required>
+      <button type="button" data-password-toggle="login-password" aria-pressed="false">表示</button>
+    </span>
+  </p>
+  <button>ログイン</button>
+</form>
+{% endblock %}
