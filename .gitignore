@@ -9,7 +9,7 @@ __pycache__/
 
 # 秘密の値・データベース（GitHubに上げない）
 .env
-*.db
+!stock.db
 stock_backup_*.db
 
 # エディタ
