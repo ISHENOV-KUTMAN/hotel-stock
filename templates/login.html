@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>ログイン</h1>
+<h1>{{ tr("ログイン") }}</h1>
 <form method="post">
-  <p>ユーザー名: <input type="text" name="username" required></p>
-  <p>パスワード:
+  <p>{{ tr("ユーザー名:") }} <input type="text" name="username" required></p>
+  <p>{{ tr("パスワード:") }}
     <span class="password-field">
       <input id="login-password" type="password" name="password" required>
-      <button type="button" data-password-toggle="login-password" aria-pressed="false">表示</button>
+      <button type="button" data-password-toggle="login-password" data-show-label="{{ tr('表示') }}" data-hide-label="{{ tr('隠す') }}" aria-pressed="false">{{ tr("表示") }}</button>
     </span>
   </p>
-  <button>ログイン</button>
+  <button>{{ tr("ログイン") }}</button>
 </form>
 {% endblock %}

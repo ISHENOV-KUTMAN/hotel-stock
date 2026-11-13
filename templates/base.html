@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="{{ language }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>在庫・発注提案</title>
+  <title>{{ tr("在庫・発注提案") }}</title>
   <style>
     body { font-family: sans-serif; max-width: 1000px; margin: 0 auto; padding: 0 10px 40px; }
     nav { background: #156082; padding: 10px; margin-bottom: 20px; }
@@ -31,25 +31,32 @@
 </head>
 <body>
   <nav>
+    <form method="post" action="/language" style="display:inline">
+      <input type="hidden" name="next" value="{{ request.full_path }}">
+      <select name="language" aria-label="Language" onchange="this.form.submit()">
+        <option value="ja" {{ 'selected' if language == 'ja' }}>日本語</option>
+        <option value="en" {{ 'selected' if language == 'en' }}>English</option>
+      </select>
+    </form>
     {% if session.user %}
-      <a href="/">発注提案</a>
+      <a href="/">{{ tr("発注提案") }}</a>
       {% if session.role == 'admin' %}
-        <a href="/items">品目管理</a>
-        <a href="/factors">係数設定</a>
-        <a href="/reservations">予約CSV</a>
+        <a href="/items">{{ tr("品目管理") }}</a>
+        <a href="/factors">{{ tr("係数設定") }}</a>
+        <a href="/reservations">{{ tr("予約CSV") }}</a>
       {% endif %}
       <span class="right">
-        {{ session.user }}（{{ '管理者' if session.role == 'admin' else 'スタッフ' }}）
-        <a href="/change-password">パスワード変更</a>
-        <a href="/logout">ログアウト</a>
+        {{ session.user }}（{{ tr("管理者" if session.role == 'admin' else "スタッフ") }}）
+        <a href="/change-password">{{ tr("パスワード変更") }}</a>
+        <a href="/logout">{{ tr("ログアウト") }}</a>
       </span>
     {% else %}
-      <span>在庫・発注提案システム</span>
+      <span>{{ tr("在庫・発注提案") }}</span>
     {% endif %}
   </nav>
 
   {% for m in get_flashed_messages() %}
-    <div class="flash">{{ m }}</div>
+    <div class="flash">{{ tr(m) }}</div>
   {% endfor %}
 
   {% block content %}{% endblock %}
@@ -59,7 +66,7 @@
         const input = document.getElementById(button.dataset.passwordToggle);
         const visible = input.type === "password";
         input.type = visible ? "text" : "password";
-        button.textContent = visible ? "隠す" : "表示";
+        button.textContent = visible ? button.dataset.hideLabel : button.dataset.showLabel;
         button.setAttribute("aria-pressed", String(visible));
       });
     });

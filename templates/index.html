@@ -1,36 +1,20 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>発注提案（{{ today }}）</h1>
-<p>本日の予約人数: <strong>{{ today_guests }}</strong> 人</p>
+<h1>{{ tr("発注提案（{today}）", today=today) }}</h1>
+<p>{{ tr("本日の予約人数:") }} <strong>{{ today_guests }}</strong> {{ tr("人") }}</p>
 
 <div class="hk">
   {% if hk %}
-    ✅ 本日の朝HKは反映済みです（アメニティの本日分は在庫から差し引き済み）
+    {{ tr("✅ 本日の朝HKは反映済みです（アメニティの本日分は在庫から差し引き済み）") }}
     {% if session.role == 'admin' %}
       <form method="post" action="/hk/reset" style="display:inline">
-        <button>反映済みフラグを解除（テスト用）</button>
+        <button>{{ tr("反映済みフラグを解除（テスト用）") }}</button>
       </form>
     {% endif %}
   {% else %}
-    <form method="post" action="/hk/apply" onsubmit="return confirm('本日分のアメニティ消費を在庫から差し引きます。よろしいですか？')">
-      朝のHKが終わったら押してください：
-      <button>朝のHK完了 → アメニティの消費を反映</button>
-    </form>
-  {% endif %}
-</div>
-
-<div class="hk">
-  {% if food %}
-    ✅ 本日の食材は反映済みです（本日分は在庫から差し引き済み）
-    {% if session.role == 'admin' %}
-      <form method="post" action="/food/reset" style="display:inline">
-        <button>反映済みフラグを解除（テスト用）</button>
-      </form>
-    {% endif %}
-  {% else %}
-    <form method="post" action="/food/apply" onsubmit="return confirm('本日分の食材消費を在庫から差し引きます。よろしいですか？')">
-      レストランの営業が終わったら押してください：
-      <button>営業終了 → 食材の消費を反映</button>
+    <form method="post" action="/hk/apply" onsubmit="return confirm('{{ tr('本日分のアメニティ消費を在庫から差し引きます。よろしいですか？') }}')">
+      {{ tr("朝のHKが終わったら押してください：") }}
+      <button>{{ tr("朝のHK完了 → アメニティの消費を反映") }}</button>
     </form>
   {% endif %}
 </div>
@@ -41,45 +25,45 @@
   {% endfor %}
 </p>
 
-<h2>{{ period_label }}、発注が必要なのは</h2>
+<h2>{{ tr("{period}、発注が必要なのは", period=period_label) }}</h2>
 <ul>
   {% for r in rows if r.order > 0 %}
-    <li>{{ r.name }} を <strong>{{ r.order }}</strong> 個</li>
+    <li>{{ r.name }} <strong>{{ r.order }}</strong> {{ tr("個") }}</li>
   {% else %}
-    <li>発注は不要です</li>
+    <li>{{ tr("発注は不要です") }}</li>
   {% endfor %}
 </ul>
 
 {% set need_rows = rows | selectattr('order', 'gt', 0) | list %}
 {% if need_rows %}
 <form method="post" action="/order/place"
-      onsubmit="return confirm('{{ need_rows|length }}品目をまとめて発注します。よろしいですか？')">
+      onsubmit="return confirm('{{ tr('{count}品目をまとめて発注します。よろしいですか？', count=need_rows|length) }}')">
   <input type="hidden" name="period" value="{{ period }}">
   {% for r in need_rows %}
     <input type="hidden" name="item_id" value="{{ r.id }}">
     <input type="hidden" name="qty" value="{{ r.order }}">
   {% endfor %}
-  <button>上の{{ need_rows|length }}品目をまとめて発注</button>
+  <button>{{ tr("上の{count}品目をまとめて発注", count=need_rows|length) }}</button>
 </form>
 {% endif %}
-<p><a href="/orders">発注履歴・入荷確認 →</a></p>
+<p><a href="/orders">{{ tr("発注履歴・入荷確認 →") }}</a></p>
 
 <table>
   <tr>
-    <th>品目</th><th>種類</th><th>使用可能 / 合計在庫</th><th>最小在庫</th><th>納品日数</th>
-    <th>期限</th><th>{{ period_label }}の必要数</th><th>発注数</th><th>発注</th><th>在庫更新</th>
+    <th>{{ tr("品目") }}</th><th>{{ tr("種類") }}</th><th>{{ tr("使用可能 / 合計在庫") }}</th><th>{{ tr("最小在庫") }}</th><th>{{ tr("納品日数") }}</th>
+    <th>{{ tr("期限") }}</th><th>{{ tr("{period}の必要数", period=period_label) }}</th><th>{{ tr("発注数") }}</th><th>{{ tr("発注") }}</th><th>{{ tr("在庫更新") }}</th>
   </tr>
   {% for r in rows %}
   <tr class="{{ 'low' if r.low }}">
     <td>{{ r.name }}</td>
-    <td>{{ r.category }}</td>
+    <td>{{ tr(r.category) }}</td>
     <td>{{ r.usable_stock }} / {{ r.stock }}</td>
     <td>{{ r.min_stock }}</td>
-    <td>{{ r.lead_days }}日</td>
+    <td>{{ r.lead_days }}{{ tr("日") }}</td>
     <td class="{{ r.exp_class }}">
       {% if r.expiry_date %}
         {{ r.expiry_date }}<br>
-        {% if r.days_left < 0 %}期限切れ{% else %}あと{{ r.days_left }}日{% endif %}
+        {% if r.days_left < 0 %}{{ tr("期限切れ") }}{% else %}{{ tr("あと{days}日", days=r.days_left) }}{% endif %}
       {% else %}-{% endif %}
     </td>
     <td>{{ r.need }}</td>
@@ -90,69 +74,69 @@
         <input type="hidden" name="item_id" value="{{ r.id }}">
         <input type="hidden" name="period" value="{{ period }}">
         <input type="number" name="qty" min="1" value="{{ r.order }}" style="width:70px">
-        <button>発注</button>
+        <button>{{ tr("発注") }}</button>
       </form>
       {% endif %}
       {% if r.pending > 0 %}
-        <small>発注済み {{ r.pending }}個（{{ r.next_due }}着予定）</small>
+        <small>{{ tr("発注済み {qty}個（{date}着予定）", qty=r.pending, date=r.next_due) }}</small>
       {% elif r.order <= 0 %}-{% endif %}
     </td>
     <td>
       <form method="post" action="/update">
         <input type="hidden" name="id" value="{{ r.id }}">
         <select name="change" class="delta-select">
-          <option value="0" selected>変更なし</option>
-          <optgroup label="入荷 (+)">
+          <option value="0" selected>{{ tr("変更なし") }}</option>
+          <optgroup label="{{ tr('入荷 (+)') }}">
             <option value="5">+5</option>
             <option value="10">+10</option>
             <option value="20">+20</option>
             <option value="50">+50</option>
           </optgroup>
-          <optgroup label="使用 (−)">
+          <optgroup label="{{ tr('使用 (−)') }}">
             <option value="-1">-1</option>
             <option value="-5">-5</option>
             <option value="-10">-10</option>
           </optgroup>
-          <option value="custom">その他…</option>
+          <option value="custom">{{ tr("その他…") }}</option>
         </select>
-        <input type="number" class="delta-custom" placeholder="例: 30 / -3"
+        <input type="number" class="delta-custom" placeholder="{{ tr('例: 30 / -3') }}"
                style="display:none; width:80px;">
-        <button>更新</button>
+        <button>{{ tr("更新") }}</button>
       </form>
     </td>
   </tr>
   {% endfor %}
 </table>
-<p>在庫更新はリストから入荷（＋）・使用（−）の数を選びます。リストにない数は「その他…」を選んで入力してください。入荷時は品目管理の保存日数から期限を自動計算します。使用時は期限の近いロットから差し引きます。期限切れの在庫は使用可能数・発注計算に含めません。</p>
-<p>「発注」を押すと発注として記録され、「発注履歴・入荷確認」で入荷を確認すると在庫に反映されます。発注済みの数量は、次回の発注数から差し引かれます。</p>
+<p>{{ tr("在庫更新はリストから入荷（＋）・使用（−）の数を選びます。リストにない数は「その他…」を選んで入力してください。入荷時は品目管理の保存日数から期限を自動計算します。使用時は期限の近いロットから差し引きます。期限切れの在庫は使用可能数・発注計算に含めません。") }}</p>
+<p>{{ tr("「発注」を押すと発注として記録され、「発注履歴・入荷確認」で入荷を確認すると在庫に反映されます。発注済みの数量は、次回の発注数から差し引かれます。") }}</p>
 
-<h2>期限別の在庫内訳（入荷ロット別）</h2>
+<h2>{{ tr("期限別の在庫内訳（入荷ロット別）") }}</h2>
 <table>
-  <tr><th>品目</th><th>種類</th><th>ロット数量</th><th>入荷日</th><th>期限</th><th>期限まで</th></tr>
+  <tr><th>{{ tr("品目") }}</th><th>{{ tr("種類") }}</th><th>{{ tr("ロット数量") }}</th><th>{{ tr("入荷日") }}</th><th>{{ tr("期限") }}</th><th>{{ tr("期限まで") }}</th></tr>
   {% for lot in inventory_lots %}
   <tr class="{{ lot.exp_class }}">
     <td>{{ lot.name }}</td>
-    <td>{{ lot.category }}</td>
+    <td>{{ tr(lot.category) }}</td>
     <td>{{ lot.qty }}</td>
-    <td>{{ lot.received_date or '従来在庫（入荷日不明）' }}</td>
-    <td>{{ lot.expiry_date or '期限未登録' }}</td>
+    <td>{{ lot.received_date or tr('従来在庫（入荷日不明）') }}</td>
+    <td>{{ lot.expiry_date or tr('期限未登録') }}</td>
     <td>
       {% if lot.days_left is none %}-
-      {% elif lot.days_left < 0 %}期限切れ（{{ -lot.days_left }}日）
-      {% elif lot.days_left == 0 %}本日まで
-      {% else %}あと{{ lot.days_left }}日{% endif %}
+      {% elif lot.days_left < 0 %}{{ tr("期限切れ") }}（{{ -lot.days_left }}{{ tr("日") }}）
+      {% elif lot.days_left == 0 %}{{ tr("本日まで") }}
+      {% else %}{{ tr("あと{days}日", days=lot.days_left) }}{% endif %}
     </td>
   </tr>
   {% else %}
-  <tr><td colspan="6">在庫ロットはありません</td></tr>
+  <tr><td colspan="6">{{ tr("在庫ロットはありません") }}</td></tr>
   {% endfor %}
 </table>
-<p>黄色は期限が近いロット、赤は期限切れです。期限切れロットは使用可能在庫に含まれず、消費処理では差し引きません。</p>
+<p>{{ tr("黄色は期限が近いロット、赤は期限切れです。期限切れロットは使用可能在庫に含まれず、消費処理では差し引きません。") }}</p>
 
-<h2>日別の在庫予測（発注しない場合）</h2>
+<h2>{{ tr("日別の在庫予測（発注しない場合）") }}</h2>
 <table>
   <tr>
-    <th>品目</th>
+    <th>{{ tr("品目") }}</th>
     {% for d in dates %}<th>{{ d.strftime('%m/%d') }}</th>{% endfor %}
   </tr>
   {% for f in forecast %}
@@ -164,15 +148,15 @@
   </tr>
   {% endfor %}
 </table>
-<p>黄色は最小在庫を下回る日、赤は在庫がなくなる日です。発注済みで入荷予定のある分は、入荷予定日に加算されています。</p>
+<p>{{ tr("黄色は最小在庫を下回る日、赤は在庫がなくなる日です。発注済みで入荷予定のある分は、入荷予定日に加算されています。") }}</p>
 
 <div class="box">
-  <h3>今後7日間：団体/個人</h3>
-  <ul>{% for r in by_type %}<li>{{ r.label }}: {{ r.n }}人</li>{% else %}<li>データなし</li>{% endfor %}</ul>
+  <h3>{{ tr("今後7日間：団体/個人") }}</h3>
+  <ul>{% for r in by_type %}<li>{{ tr(r.label) }}: {{ r.n }}{{ tr("人") }}</li>{% else %}<li>{{ tr("データなし") }}</li>{% endfor %}</ul>
 </div>
 <div class="box">
-  <h3>今後7日間：年代別</h3>
-  <ul>{% for r in by_age %}<li>{{ r.label }}: {{ r.n }}人</li>{% else %}<li>データなし</li>{% endfor %}</ul>
+  <h3>{{ tr("今後7日間：年代別") }}</h3>
+  <ul>{% for r in by_age %}<li>{{ r.label }}: {{ r.n }}{{ tr("人") }}</li>{% else %}<li>{{ tr("データなし") }}</li>{% endfor %}</ul>
 </div>
 
 <script>

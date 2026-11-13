@@ -137,6 +137,89 @@ def test_index_requires_login(db_path):
     assert res.status_code == 302 and "/login" in res.headers["Location"]
 
 
+def test_language_switch_translates_all_main_pages(client):
+    client.post("/language", data={"language": "en", "next": "/items"})
+
+    expected = {
+        "/": b"Order Suggestions",
+        "/items": b"Item Management",
+        "/orders": b"Orders &amp; Receiving",
+        "/factors": b"Factor Settings",
+        "/reservations": b"Manage reservations",
+        "/change-password": b"Change Password",
+    }
+    for path, text in expected.items():
+        response = client.get(path)
+        assert response.status_code == 200
+        assert text in response.data
+        assert b'<html lang="en">' in response.data
+    reservations_page = client.get("/reservations").data
+    assert b"Use the following columns in the first row" in reservations_page
+
+
+def test_language_switch_keeps_japanese_as_default(client):
+    response = client.get("/")
+    assert "発注提案".encode() in response.data
+
+
+def test_password_change_requires_at_least_eight_characters(client, conn):
+    page = client.get("/change-password")
+    assert b'minlength="8"' in page.data
+    assert "8文字以上".encode() in page.data
+
+    short_response = client.post("/change-password", data={
+        "current_password": "test-admin-password",
+        "new_password": "short7!",
+        "confirm_password": "short7!",
+    })
+    assert short_response.status_code == 200
+    assert "8文字以上".encode() in short_response.data
+
+    valid_response = client.post("/change-password", data={
+        "current_password": "test-admin-password",
+        "new_password": "valid888",
+        "confirm_password": "valid888",
+    })
+    assert valid_response.status_code == 302
+    user = conn.execute(
+        "SELECT password_hash FROM users WHERE username = 'admin'"
+    ).fetchone()
+    assert hotel.check_password_hash(user["password_hash"], "valid888")
+
+
+def test_new_items_are_amenities_only(client, conn):
+    response = client.get("/items")
+    assert b'<select name="category">' not in response.data
+    assert "歯ブラシ".encode() in response.data
+    assert "米(kg)".encode() not in response.data
+
+    client.post("/items/add", data={
+        "name": "新しい品目",
+        "category": "食材",
+        "stock": "0",
+        "per_guest": "1",
+        "min_stock": "0",
+        "lead_days": "1",
+        "shelf_life_days": "",
+    })
+    item = conn.execute(
+        "SELECT category FROM items WHERE name = ?", ("新しい品目",)
+    ).fetchone()
+    assert item["category"] == "アメニティ"
+
+
+def test_food_items_are_hidden_from_order_page_without_deleting_them(client, conn):
+    response = client.get("/")
+    assert "ヨーグルト(個)".encode() not in response.data
+    assert "卵(個)".encode() not in response.data
+    assert "歯ブラシ".encode() in response.data
+
+    food_count = conn.execute(
+        "SELECT COUNT(*) FROM items WHERE category = '食材'"
+    ).fetchone()[0]
+    assert food_count > 0
+
+
 def test_order_then_receive_adds_stock(client, conn):
     item = make_item(conn)
     client.post("/order/place", data={"item_id": str(item), "qty": "25"})
@@ -148,6 +231,55 @@ def test_order_then_receive_adds_stock(client, conn):
     assert lots(conn, item) == [(25, days(30))]
     status = conn.execute("SELECT status FROM orders WHERE id = ?", (order["id"],)).fetchone()["status"]
     assert status == "received"
+
+
+def test_due_order_is_automatically_received_when_app_is_opened(client, conn):
+    item = make_item(conn, shelf_life_days=10)
+    conn.execute("UPDATE items SET lead_days = 0 WHERE id = ?", (item,))
+    conn.commit()
+    client.post("/order/place", data={"item_id": str(item), "qty": "25"})
+    order = conn.execute("SELECT * FROM orders WHERE item_id = ?", (item,)).fetchone()
+    assert order["due_date"] == TODAY.isoformat()
+
+    client.get("/orders")
+    received = conn.execute("SELECT * FROM orders WHERE id = ?", (order["id"],)).fetchone()
+    assert received["status"] == "received"
+    assert received["received_date"] == TODAY.isoformat()
+    assert stock_of(conn, item) == 25
+    assert lots(conn, item) == [(25, days(10))]
+
+    client.get("/")
+    assert stock_of(conn, item) == 25
+
+
+def test_future_order_is_not_automatically_received(client, conn):
+    item = make_item(conn)
+    client.post("/order/place", data={"item_id": str(item), "qty": "25"})
+    order = conn.execute("SELECT * FROM orders WHERE item_id = ?", (item,)).fetchone()
+    assert order["due_date"] > TODAY.isoformat()
+
+    client.get("/orders")
+    assert conn.execute(
+        "SELECT status FROM orders WHERE id = ?", (order["id"],)
+    ).fetchone()["status"] == "ordered"
+    assert stock_of(conn, item) == 0
+
+
+def test_overdue_order_uses_expected_date_and_is_received_only_once(client, conn):
+    item = make_item(conn, shelf_life_days=10)
+    client.post("/order/place", data={"item_id": str(item), "qty": "25"})
+    order = conn.execute("SELECT * FROM orders WHERE item_id = ?", (item,)).fetchone()
+    due = days(-1)
+    conn.execute("UPDATE orders SET due_date = ? WHERE id = ?", (due, order["id"]))
+    conn.commit()
+
+    client.get("/")
+    client.get("/")
+    received = conn.execute("SELECT * FROM orders WHERE id = ?", (order["id"],)).fetchone()
+    assert received["status"] == "received"
+    assert received["received_date"] == due
+    assert stock_of(conn, item) == 25
+    assert lots(conn, item) == [(25, days(9))]
 
 
 def test_hk_apply_only_once_per_day(client, conn):

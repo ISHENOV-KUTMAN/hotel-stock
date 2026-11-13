@@ -1,41 +1,41 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>予約の登録</h1>
+<h1>{{ tr("予約の登録") }}</h1>
 
-<h2>予約を追加</h2>
+<h2>{{ tr("予約を追加") }}</h2>
 <form method="post" action="/reservations/add">
-  日付: <input type="date" name="date" value="{{ today }}" required>
-  人数: <input type="number" name="guests" min="1" value="1" style="width:80px" required>
-  年代:
+  {{ tr("日付:") }} <input type="date" name="date" value="{{ today }}" required>
+  {{ tr("人数:") }} <input type="number" name="guests" min="1" value="1" style="width:80px" required>
+  {{ tr("年代:") }}
   <select name="age_group">
-    <option value="">不明</option>
+    <option value="">{{ tr("不明") }}</option>
     {% for a in age_groups %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
   </select>
-  団体/個人:
+  {{ tr("団体/個人:") }}
   <select name="group_type">
-    <option value="">不明</option>
+    <option value="">{{ tr("不明") }}</option>
     {% for g in group_types %}<option value="{{ g }}">{{ g }}</option>{% endfor %}
   </select>
-  <button>追加</button>
+  <button>{{ tr("追加") }}</button>
 </form>
-<p>同じ日に複数の予約（年代や団体/個人が違うもの）を追加できます。選択肢は「係数設定」で登録したものが表示されます。</p>
+<p>{{ tr("同じ日に複数の予約（年代や団体/個人が違うもの）を追加できます。選択肢は「係数設定」で登録したものが表示されます。") }}</p>
 
-<h2>CSVで一括取り込み</h2>
-<p>CSVの1行目は次の形にしてください（Excelで作成して「CSV」で保存できます）:</p>
+<h2>{{ tr("CSVで一括取り込み") }}</h2>
+<p>{{ tr("CSVの1行目は次の形にしてください（Excelで作成して「CSV」で保存できます）") }}:</p>
 <pre>date,guests,age_group,group_type
 2026-11-02,25,30代,個人
 2026-11-02,40,50代,団体
 2026-11-03,18,20代,個人</pre>
-<p>同じ日付のデータを再アップロードすると、その日の分は置き換わります。</p>
+<p>{{ tr("同じ日付のデータを再アップロードすると、その日の分は置き換わります。") }}</p>
 
 <form method="post" action="/reservations/upload" enctype="multipart/form-data">
   <input type="file" name="file" accept=".csv" required>
-  <button>アップロード</button>
+  <button>{{ tr("アップロード") }}</button>
 </form>
 
-<h3>登録済みの予約（本日以降）</h3>
+<h3>{{ tr("登録済みの予約（本日以降）") }}</h3>
 <table>
-  <tr><th>日付</th><th>人数</th><th>年代</th><th>団体/個人</th><th>削除</th></tr>
+  <tr><th>{{ tr("日付") }}</th><th>{{ tr("人数") }}</th><th>{{ tr("年代") }}</th><th>{{ tr("団体/個人") }}</th><th>{{ tr("削除") }}</th></tr>
   {% for r in rows %}
   <tr>
     <td>{{ r.date }}</td>
@@ -44,16 +44,16 @@
     <td>{{ r.group_type }}</td>
     <td>
       <form method="post" action="/reservations/{{ r.id }}/delete" style="display:inline">
-        <button class="danger">削除</button>
+        <button class="danger">{{ tr("削除") }}</button>
       </form>
     </td>
   </tr>
   {% else %}
-  <tr><td colspan="5">データがありません</td></tr>
+  <tr><td colspan="5">{{ tr("データがありません") }}</td></tr>
   {% endfor %}
 </table>
 
-<form method="post" action="/reservations/clear" onsubmit="return confirm('すべて削除しますか？')">
-  <button class="danger">予約データをすべて削除</button>
+<form method="post" action="/reservations/clear" onsubmit="return confirm('{{ tr('すべて削除しますか？') }}')">
+  <button class="danger">{{ tr("予約データをすべて削除") }}</button>
 </form>
 {% endblock %}

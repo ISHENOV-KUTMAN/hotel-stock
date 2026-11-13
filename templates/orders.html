@@ -1,54 +1,55 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>発注履歴・入荷確認</h1>
-<p><a href="/">← 発注提案に戻る</a></p>
+<h1>{{ tr("発注履歴・入荷確認") }}</h1>
+<p><a href="/">{{ tr("← 発注提案に戻る") }}</a></p>
 
-<h2>入荷待ち</h2>
+<h2>{{ tr("入荷待ち") }}</h2>
+<p>{{ tr("入荷予定日になると、アプリを開いたときに自動で入荷済みとして在庫に反映されます。実際の到着確認が必要な場合は、手動で入荷確認してください。") }}</p>
 <table>
   <tr>
-    <th>発注日</th><th>品目</th><th>数量</th><th>入荷予定日</th><th>発注者</th><th>入荷</th><th>取消</th>
+    <th>{{ tr("発注日") }}</th><th>{{ tr("品目") }}</th><th>{{ tr("数量") }}</th><th>{{ tr("入荷予定日") }}</th><th>{{ tr("発注者") }}</th><th>{{ tr("入荷") }}</th><th>{{ tr("取消") }}</th>
   </tr>
   {% for o in pending %}
   <tr class="{{ 'low' if o.due_date < today }}">
     <td>{{ o.ordered_date }}</td>
     <td>{{ o.item_name }}</td>
     <td>{{ o.qty }}</td>
-    <td>{{ o.due_date }}{% if o.due_date < today %}（遅延）{% endif %}</td>
+    <td>{{ o.due_date }}{% if o.due_date < today %}（{{ tr("遅延") }}）{% endif %}</td>
     <td>{{ o.ordered_by }}</td>
     <td>
       <form method="post" action="/orders/{{ o.id }}/receive"
-            onsubmit="return confirm('{{ o.item_name }} {{ o.qty }}個を入荷として在庫に加えます。よろしいですか？')">
-        <button>入荷済みにする</button>
+            onsubmit="return confirm('{{ tr('{name} {qty}個を入荷として在庫に加えます。よろしいですか？', name=o.item_name, qty=o.qty) }}')">
+        <button>{{ tr("入荷済みにする") }}</button>
       </form>
     </td>
     <td>
       {% if session.role == 'admin' %}
-      <form method="post" action="/orders/{{ o.id }}/cancel" onsubmit="return confirm('この発注を取り消しますか？')">
-        <button class="danger">取消</button>
+      <form method="post" action="/orders/{{ o.id }}/cancel" onsubmit="return confirm('{{ tr('この発注を取り消しますか？') }}')">
+        <button class="danger">{{ tr("取消") }}</button>
       </form>
       {% else %}-{% endif %}
     </td>
   </tr>
   {% else %}
-  <tr><td colspan="7">入荷待ちの発注はありません</td></tr>
+  <tr><td colspan="7">{{ tr("入荷待ちの発注はありません") }}</td></tr>
   {% endfor %}
 </table>
-<p>「入荷済みにする」を押すと、その数量が在庫に加算され、品目管理で設定した保存日数から期限が自動計算されます。</p>
+<p>{{ tr("「入荷済みにする」を押すと、その数量が在庫に加算され、品目管理で設定した保存日数から期限が自動計算されます。") }}</p>
 
-<h2>履歴（直近30件）</h2>
+<h2>{{ tr("履歴（直近30件）") }}</h2>
 <table>
-  <tr><th>発注日</th><th>品目</th><th>数量</th><th>状態</th><th>入荷日</th><th>発注者</th></tr>
+  <tr><th>{{ tr("発注日") }}</th><th>{{ tr("品目") }}</th><th>{{ tr("数量") }}</th><th>{{ tr("状態") }}</th><th>{{ tr("入荷日") }}</th><th>{{ tr("発注者") }}</th></tr>
   {% for o in done %}
   <tr>
     <td>{{ o.ordered_date }}</td>
     <td>{{ o.item_name }}</td>
     <td>{{ o.qty }}</td>
-    <td>{% if o.status == 'received' %}入荷済み{% elif o.status == 'cancelled' %}取消{% else %}{{ o.status }}{% endif %}</td>
+    <td>{% if o.status == 'received' %}{{ tr("入荷済み") }}{% elif o.status == 'cancelled' %}{{ tr("取消") }}{% else %}{{ o.status }}{% endif %}</td>
     <td>{{ o.received_date or '-' }}</td>
     <td>{{ o.ordered_by }}</td>
   </tr>
   {% else %}
-  <tr><td colspan="6">履歴はまだありません</td></tr>
+  <tr><td colspan="6">{{ tr("履歴はまだありません") }}</td></tr>
   {% endfor %}
 </table>
 {% endblock %}

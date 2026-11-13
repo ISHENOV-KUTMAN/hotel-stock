@@ -6,9 +6,12 @@ import secrets
 import sqlite3
 from datetime import date, datetime, timedelta
 from functools import wraps
+from urllib.parse import urlsplit
 
 from flask import Flask, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
+
+from i18n import translate
 
 try:  # .env があれば読み込む（なくても動く）
     from dotenv import load_dotenv
@@ -21,6 +24,36 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stock.db")
 PERIODS = {"1": "今日", "7": "今週", "30": "今月"}
+
+
+@app.context_processor
+def inject_language():
+    language = session.get("language", "ja")
+
+    def tr(text, **values):
+        translated = translate(text, language)
+        if not values:
+            return translated
+        try:
+            return translated.format(**values)
+        except (IndexError, KeyError, ValueError):
+            return translated
+
+    return {"tr": tr, "language": language}
+
+
+@app.route("/language", methods=["POST"])
+def set_language():
+    language = request.form.get("language")
+    if language not in {"ja", "en"}:
+        return redirect(url_for("login"))
+    session["language"] = language
+    next_url = request.form.get("next", "")
+    parsed_next = urlsplit(next_url)
+    if (parsed_next.path.startswith("/") and not parsed_next.netloc
+            and not parsed_next.scheme and "\\" not in next_url):
+        return redirect(next_url)
+    return redirect(url_for("index") if "user" in session else url_for("login"))
 
 
 def get_db():
@@ -218,6 +251,48 @@ def add_inventory_batch(conn, item_id, qty, expiry_date=None, received_date=None
     sync_item_stock(conn, item_id)
 
 
+def receive_due_orders(conn, today):
+    """Automatically receive outstanding orders on or after their expected date."""
+    orders = conn.execute(
+        "SELECT * FROM orders WHERE status = 'ordered' AND due_date <= ? "
+        "ORDER BY due_date, id",
+        (today.isoformat(),),
+    ).fetchall()
+    received = []
+    for order in orders:
+        cursor = conn.execute(
+            "UPDATE orders SET status = 'received', received_date = ? "
+            "WHERE id = ? AND status = 'ordered'",
+            (order["due_date"], order["id"]),
+        )
+        if cursor.rowcount:
+            add_inventory_batch(
+                conn, order["item_id"], order["qty"],
+                received_date=order["due_date"],
+            )
+            received.append(order)
+    if received:
+        conn.commit()
+    return received
+
+
+@app.before_request
+def auto_receive_due_orders():
+    if "user" not in session:
+        return
+    conn = get_db()
+    try:
+        received = receive_due_orders(conn, date.today())
+    finally:
+        conn.close()
+    if received:
+        message = translate(
+            "入荷予定日になった発注{count}件を自動で入荷済みにし、在庫に反映しました",
+            session.get("language", "ja"),
+        )
+        flash(message.format(count=len(received)))
+
+
 def consume_inventory(conn, item_id, qty, today):
     remaining = qty
     batches = conn.execute(
@@ -301,9 +376,9 @@ def change_password():
             conn.close()
             flash("現在のパスワードが違います")
             return render_template("change_password.html")
-        if len(new_password) < 12:
+        if len(new_password) < 8:
             conn.close()
-            flash("新しいパスワードは12文字以上にしてください")
+            flash("新しいパスワードは8文字以上にしてください")
             return render_template("change_password.html")
         if check_password_hash(user["password_hash"], new_password):
             conn.close()
@@ -374,19 +449,24 @@ def index():
         period = "1"
     days = int(period)
     today = date.today()
+    language = session.get("language", "ja")
+    periods = {key: translate(value, language) for key, value in PERIODS.items()}
 
     conn = get_db()
     ensure_inventory_batches(conn)
     hk = hk_done(conn, today)
     food = food_done(conn, today)
     eff = effective_guests(conn, today, today + timedelta(days=60))
-    items = conn.execute("SELECT * FROM items ORDER BY category, name").fetchall()
+    items = conn.execute(
+        "SELECT * FROM items WHERE category = 'アメニティ' ORDER BY name"
+    ).fetchall()
     inventory_lots = []
     for batch in conn.execute(
         "SELECT b.id, b.item_id, b.qty, b.received_date, b.expiry_date, "
         "i.name, i.category FROM inventory_batches b "
-        "JOIN items i ON i.id = b.item_id WHERE b.qty > 0 "
-        "ORDER BY i.category, i.name, "
+        "JOIN items i ON i.id = b.item_id "
+        "WHERE b.qty > 0 AND i.category = 'アメニティ' "
+        "ORDER BY i.name, "
         "CASE WHEN b.expiry_date IS NULL THEN 1 ELSE 0 END, "
         "b.expiry_date, b.received_date, b.id"
     ):
@@ -472,7 +552,7 @@ def index():
         "index.html", rows=rows, forecast=forecast, dates=dates,
         inventory_lots=inventory_lots, today=today,
         today_guests=today_guests, by_type=by_type, by_age=by_age,
-        period=period, periods=PERIODS, period_label=PERIODS[period], hk=hk, food=food,
+        period=period, periods=periods, period_label=periods[period], hk=hk, food=food,
     )
 
 
@@ -688,7 +768,9 @@ def reset_food():
 @admin_required
 def items_page():
     conn = get_db()
-    items = conn.execute("SELECT * FROM items ORDER BY category, name").fetchall()
+    items = conn.execute(
+        "SELECT * FROM items WHERE category = 'アメニティ' ORDER BY name"
+    ).fetchall()
     conn.close()
     return render_template("items.html", items=items)
 
@@ -715,7 +797,7 @@ def add_item():
         cursor = conn.execute(
             "INSERT INTO items (name, category, stock, per_guest, min_stock, lead_days, "
             "shelf_life_days, expiry_date) VALUES (?,?,?,?,?,?,?,?)",
-            (name, request.form["category"], stock, per_guest, min_stock, lead_days,
+            (name, "アメニティ", stock, per_guest, min_stock, lead_days,
              shelf_life_days, expiry),
         )
         if stock:
