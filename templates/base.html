@@ -5,69 +5,213 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ tr("在庫・発注提案") }}</title>
   <style>
-    body { font-family: sans-serif; max-width: 1000px; margin: 0 auto; padding: 0 10px 40px; }
-    nav { background: #156082; padding: 10px; margin-bottom: 20px; }
-    nav a, nav span { color: white; margin-right: 14px; text-decoration: none; }
-    nav .right { float: right; margin-right: 0; }
-    table { border-collapse: collapse; width: 100%; margin: 10px 0 20px; }
-    th, td { border: 1px solid #ccc; padding: 6px; text-align: center; }
-    th { background: #156082; color: white; }
-    .order { color: #c00; font-weight: bold; }
-    .low { background: #fff3cd; }
-    .neg { background: #f8d7da; color: #c00; font-weight: bold; }
-    .soon { background: #fff3cd; }
-    .expired { background: #f8d7da; color: #c00; font-weight: bold; }
-    .flash { background: #e7f1ff; border: 1px solid #99c; padding: 8px; margin-bottom: 10px; }
-    .hk { background: #f1f8e9; border: 1px solid #9c9; padding: 10px; margin-bottom: 15px; }
-    .tab { display: inline-block; padding: 6px 16px; border: 1px solid #156082; color: #156082;
-           text-decoration: none; margin-right: 4px; border-radius: 4px; }
-    .tab.active { background: #156082; color: white; }
-    input[type=number] { width: 70px; }
-    .box { display: inline-block; vertical-align: top; margin-right: 30px; }
-    .danger { color: #c00; }
+    :root { color-scheme: light; --ink: #302d29; --muted: #827c73; --line: #e6e1db;
+            --canvas: #f2f0ed; --paper: #fffdfa; --sidebar: #302b28; --sidebar-muted: #b6aea5;
+            --accent: #84796c; --accent-soft: #ebe6df; --shadow: 0 4px 16px rgba(48,39,29,.06); }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--canvas);
+           font-family: Inter, "Segoe UI", "Yu Gothic", Meiryo, sans-serif; font-size: 15px; }
+    a { color: #62594f; }
+    button, input, select { font: inherit; }
+    button { padding: 8px 13px; border: 1px solid #d5cec5; border-radius: 7px;
+             background: #e9e5e0; color: #332f2b; cursor: pointer; }
+    button:hover { background: #ded8d0; }
+    input[type=text], input[type=password], input[type=number], input[type=date], input[type=file],
+    select { padding: 8px 9px; border: 1px solid #d8d2ca; border-radius: 6px;
+             background: #fffdfa; color: var(--ink); }
+    input:focus, select:focus { outline: 2px solid #aaa195; outline-offset: 1px; }
+    .app-shell { display: flex; min-height: 100vh; }
+    .sidebar { position: sticky; top: 0; display: flex; flex: 0 0 238px; flex-direction: column;
+               width: 238px; height: 100vh; padding: 24px 14px 16px; background: var(--sidebar);
+               color: white; }
+    .brand { display: flex; align-items: center; gap: 11px; padding: 0 8px 25px; }
+    .brand-mark { display: grid; width: 38px; height: 38px; place-items: center;
+                  border: 1px solid #9c8b72; border-radius: 11px; color: #e2d0aa; font-weight: 700; }
+    .brand strong, .brand small { display: block; }
+    .brand strong { font-family: Georgia, serif; font-size: 16px; }
+    .brand small { margin-top: 3px; color: var(--sidebar-muted); font-size: 10px; letter-spacing: .1em; }
+    .sidebar-label { padding: 12px 10px 7px; color: #978d81; font-size: 10px; letter-spacing: .18em; }
+    .sidebar-nav { display: grid; gap: 4px; }
+    .sidebar-nav a, .sidebar-footer a { display: flex; align-items: center; gap: 11px; min-height: 39px;
+        padding: 8px 10px; border-radius: 7px; color: var(--sidebar-muted); text-decoration: none; }
+    .sidebar-nav a:hover, .sidebar-footer a:hover { background: rgba(255,255,255,.07); color: white; }
+    .sidebar-nav a.active { background: #49423b; box-shadow: inset 3px 0 #b5a180; color: white; }
+    .nav-icon { width: 20px; color: #b9aa91; text-align: center; }
+    .sidebar-footer { display: grid; gap: 3px; margin-top: auto; padding-top: 14px;
+                      border-top: 1px solid rgba(255,255,255,.12); }
+    .user-avatar { display: block; flex: 0 0 44px; width: 44px; height: 44px;
+                   border: 1px solid rgba(226,208,170,.75); border-radius: 50%;
+                   object-fit: cover; background: #49423b; }
+    .app-main { min-width: 0; flex: 1; }
+    .topbar { display: flex; min-height: 66px; align-items: center; justify-content: space-between;
+              gap: 18px; padding: 12px 30px; border-bottom: 1px solid var(--line); background: var(--paper); }
+    .topbar-title { font-family: Georgia, "Yu Mincho", serif; font-size: 20px; font-weight: 700; }
+    .topbar-tools { display: flex; align-items: center; gap: 14px; color: var(--muted); }
+    .topbar-tools form { margin: 0; }
+    .topbar-tools select { padding: 6px 8px; }
+    .topbar-tools a { color: #62594f; text-decoration: none; }
+    .page-content { width: min(100%, 1500px); margin: 0 auto; padding: 28px 30px 48px; }
+    .page-content h1 { margin: 0 0 20px; font-family: Georgia, "Yu Mincho", serif; font-size: 27px; }
+    .page-content h2 { margin: 28px 0 12px; font-family: Georgia, "Yu Mincho", serif; font-size: 20px; }
+    .page-content h3 { margin: 22px 0 10px; font-size: 16px; }
+    .page-content > p { color: #625c55; line-height: 1.65; }
+    .page-content > form { margin: 12px 0 20px; padding: 16px; border: 1px solid var(--line);
+                           border-radius: 11px; background: var(--paper); box-shadow: var(--shadow); }
+    table { display: block; width: 100%; margin: 12px 0 22px; overflow-x: auto; border: 1px solid var(--line);
+            border-spacing: 0; border-radius: 11px; background: var(--paper); box-shadow: var(--shadow); }
+    th, td { min-width: 72px; padding: 11px 10px; border-right: 1px solid var(--line);
+             border-bottom: 1px solid var(--line); text-align: center; }
+    th { background: #e9e5e0; color: #5b554d; font-size: 12px; font-weight: 650; white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    th:last-child, td:last-child { border-right: 0; }
+    td form { margin: 0; }
+    td input[type=number] { max-width: 100px; }
+    .order { color: #9c4438; font-weight: bold; }
+    .low { background: #f5edda; }
+    .neg { background: #f5dfdc; color: #9c332b; font-weight: bold; }
+    .soon { background: #f5edda; }
+    .expired { background: #f5dfdc; color: #9c332b; font-weight: bold; }
+    .flash { padding: 11px 14px; margin-bottom: 16px; border: 1px solid #d4c7b1;
+             border-radius: 8px; background: #f3ecdf; color: #514638; }
+    .hk { padding: 13px 15px; margin: 0 0 18px; border: 1px solid #d8d2ca;
+          border-radius: 10px; background: #e9e7e2; }
+    .tab { display: inline-block; padding: 7px 15px; border: 1px solid #cfc8bf; border-radius: 7px;
+           color: #5e574f; text-decoration: none; margin: 0 5px 5px 0; }
+    .tab:hover, .tab.active { background: #514a43; border-color: #514a43; color: white; }
+    .box { display: inline-block; vertical-align: top; min-width: 240px; margin: 10px 14px 12px 0;
+           padding: 16px 18px; border: 1px solid var(--line); border-radius: 11px;
+           background: var(--paper); box-shadow: var(--shadow); }
+    .box h3 { margin-top: 0; }
+    .analytics-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+                         gap: 14px; margin: 18px 0; }
+    .metric-card, .chart-card, .stock-list-card { padding: 18px; border: 1px solid var(--line);
+        border-radius: 11px; background: var(--paper); box-shadow: var(--shadow); }
+    .metric-card span { display: block; color: var(--muted); font-size: 13px; }
+    .metric-card strong { display: block; margin-top: 8px; font-family: Georgia, serif; font-size: 28px; }
+    .analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .chart-card h2, .stock-list-card h2 { margin: 0 0 8px; font-size: 18px; }
+    .chart-card p, .history-note { color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .chart-card canvas { display: block; width: 100%; height: 260px; }
+    .chart-legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 12px; }
+    .legend-dot { display: inline-block; width: 9px; height: 9px; margin-right: 5px;
+                  border-radius: 50%; background: #82796e; }
+    .legend-dot.received { background: #b6aa99; }
+    .analytics-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+    .analytics-filter label { display: grid; gap: 5px; color: var(--muted); font-size: 13px; }
+    .stock-list { display: grid; gap: 12px; margin-top: 16px; }
+    .stock-row { display: grid; grid-template-columns: minmax(90px, 1fr) 3fr auto;
+                 align-items: center; gap: 12px; font-size: 13px; }
+    .stock-track { height: 9px; overflow: hidden; border-radius: 99px; background: #eeeae5; }
+    .stock-fill { height: 100%; border-radius: inherit; background: #84796c; }
+    .danger { color: #9c332b; }
     .password-field { display: inline-flex; gap: 4px; align-items: center; }
     .password-field input { max-width: 240px; }
+    pre { overflow-x: auto; padding: 15px; border: 1px solid var(--line); border-radius: 9px;
+          background: #ebe8e3; }
+    @media (max-width: 760px) {
+      .app-shell { display: block; }
+      .sidebar { position: static; width: 100%; height: auto; padding: 12px; }
+      .brand { padding: 0 8px 10px; }
+      .sidebar-label { display: none; }
+      .sidebar-nav { display: flex; overflow-x: auto; }
+      .sidebar-nav a { flex: 0 0 auto; min-height: 36px; }
+      .sidebar-footer { display: flex; align-items: center; gap: 4px; margin-top: 8px; padding-top: 8px; }
+      .sidebar-footer a { flex: 0 0 auto; min-height: 34px; }
+      .topbar { min-height: 54px; padding: 10px 16px; }
+      .topbar-title { font-size: 17px; }
+      .topbar-tools { gap: 8px; font-size: 13px; }
+      .topbar-user { display: none; }
+      .page-content { padding: 22px 14px 36px; }
+      .analytics-summary { grid-template-columns: 1fr; gap: 9px; }
+      .metric-card { padding: 13px 15px; }
+      .metric-card strong { font-size: 23px; }
+      .analytics-grid { grid-template-columns: 1fr; }
+      .chart-card, .stock-list-card { padding: 14px; }
+      .chart-card canvas { height: 220px; }
+    }
+    {% block page_styles %}{% endblock %}
   </style>
 </head>
-<body>
-  <nav>
-    <form method="post" action="/language" style="display:inline">
-      <input type="hidden" name="next" value="{{ request.full_path }}">
-      <select name="language" aria-label="Language" onchange="this.form.submit()">
-        <option value="ja" {{ 'selected' if language == 'ja' }}>日本語</option>
-        <option value="en" {{ 'selected' if language == 'en' }}>English</option>
-      </select>
-    </form>
-    {% if session.user %}
-      <a href="/">{{ tr("発注提案") }}</a>
-      {% if session.role == 'admin' %}
-        <a href="/items">{{ tr("品目管理") }}</a>
-        <a href="/factors">{{ tr("係数設定") }}</a>
-        <a href="/reservations">{{ tr("予約CSV") }}</a>
-      {% endif %}
-      <span class="right">
-        {{ session.user }}（{{ tr("管理者" if session.role == 'admin' else "スタッフ") }}）
-        <a href="/change-password">{{ tr("パスワード変更") }}</a>
-        <a href="/logout">{{ tr("ログアウト") }}</a>
-      </span>
-    {% else %}
+<body class="{% block page_class %}{% endblock %}">
+  {% if session.user %}
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <span class="brand-mark">H</span>
+          <div><strong>Hotel Stock</strong><small>{{ tr("在庫管理") }}</small></div>
+        </div>
+        <div class="sidebar-label">{{ tr("メニュー") }}</div>
+        <nav class="sidebar-nav" aria-label="{{ tr('メニュー') }}">
+          <a class="{{ 'active' if request.path == '/' }}" href="/"><span class="nav-icon">▦</span>{{ tr("発注提案") }}</a>
+          <a class="{{ 'active' if request.path == '/analytics' }}" href="/analytics"><span class="nav-icon">▥</span>{{ tr("データ分析") }}</a>
+          <a class="{{ 'active' if request.path == '/orders' }}" href="/orders"><span class="nav-icon">↪</span>{{ tr("発注履歴・入荷確認") }}</a>
+          {% if session.role == 'admin' %}
+            <a class="{{ 'active' if request.path == '/items' }}" href="/items"><span class="nav-icon">□</span>{{ tr("品目管理") }}</a>
+            <a class="{{ 'active' if request.path == '/reservations' }}" href="/reservations"><span class="nav-icon">▤</span>{{ tr("予約CSV") }}</a>
+            <a class="{{ 'active' if request.path == '/factors' }}" href="/factors"><span class="nav-icon">⚙</span>{{ tr("係数設定") }}</a>
+          {% endif %}
+        </nav>
+        <div class="sidebar-footer">
+          <a href="/change-password">
+            <img class="user-avatar"
+                 src="{{ url_for('static', filename='avatars/admin.png' if session.role == 'admin' else 'avatars/staff.png') }}"
+                 alt="{{ tr('管理者のプロフィール画像' if session.role == 'admin' else 'スタッフのプロフィール画像') }}">
+            <span>{{ session.user }}<br><small>{{ tr("管理者" if session.role == 'admin' else "スタッフ") }}</small></span>
+          </a>
+          <a href="/logout"><span class="nav-icon">↪</span>{{ tr("ログアウト") }}</a>
+        </div>
+      </aside>
+      <div class="app-main">
+        <header class="topbar">
+          <div class="topbar-title">{{ tr("発注提案") if request.path == '/' else tr("データ分析") if request.path == '/analytics' else "Hotel Stock" }}</div>
+          <div class="topbar-tools">
+            <span class="topbar-user">{{ session.user }}（{{ tr("管理者" if session.role == 'admin' else "スタッフ") }}）</span>
+            <form method="post" action="/language">
+              <input type="hidden" name="next" value="{{ request.full_path }}">
+              <select name="language" aria-label="Language" onchange="this.form.submit()">
+                <option value="ja" {{ 'selected' if language == 'ja' }}>日本語</option>
+                <option value="en" {{ 'selected' if language == 'en' }}>English</option>
+              </select>
+            </form>
+          </div>
+        </header>
+        <main class="page-content">
+  {% else %}
+    <nav>
+      <form method="post" action="/language" style="display:inline">
+        <input type="hidden" name="next" value="{{ request.full_path }}">
+        <select name="language" aria-label="Language" onchange="this.form.submit()">
+          <option value="ja" {{ 'selected' if language == 'ja' }}>日本語</option>
+          <option value="en" {{ 'selected' if language == 'en' }}>English</option>
+        </select>
+      </form>
       <span>{{ tr("在庫・発注提案") }}</span>
-    {% endif %}
-  </nav>
-
+    </nav>
+  {% endif %}
   {% for m in get_flashed_messages() %}
     <div class="flash">{{ tr(m) }}</div>
   {% endfor %}
-
   {% block content %}{% endblock %}
+  {% if session.user %}
+        </main>
+      </div>
+    </div>
+  {% endif %}
   <script>
     document.querySelectorAll("[data-password-toggle]").forEach((button) => {
       button.addEventListener("click", () => {
         const input = document.getElementById(button.dataset.passwordToggle);
         const visible = input.type === "password";
         input.type = visible ? "text" : "password";
-        button.textContent = visible ? button.dataset.hideLabel : button.dataset.showLabel;
         button.setAttribute("aria-pressed", String(visible));
+        if (button.classList.contains("password-toggle")) {
+          button.setAttribute(
+            "aria-label",
+            visible ? button.dataset.hideLabel : button.dataset.showLabel
+          );
+        } else {
+          button.textContent = visible ? button.dataset.hideLabel : button.dataset.showLabel;
+        }
       });
     });
   </script>

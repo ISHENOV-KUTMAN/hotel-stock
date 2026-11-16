@@ -131,6 +131,17 @@ def init_db():
             received_date TEXT,
             expiry_date TEXT
         );
+        CREATE TABLE IF NOT EXISTS inventory_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            item_id INTEGER NOT NULL,
+            item_name TEXT NOT NULL,
+            event_date TEXT NOT NULL,
+            stock INTEGER NOT NULL,
+            change_qty INTEGER NOT NULL DEFAULT 0,
+            action TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_inventory_history_item_date
+            ON inventory_history (item_id, event_date, id);
         CREATE TABLE IF NOT EXISTS app_migrations (
             name TEXT PRIMARY KEY
         );
@@ -191,8 +202,35 @@ def init_db():
             ],
         )
     ensure_inventory_batches(conn)
+    if not conn.execute(
+        "SELECT 1 FROM app_migrations WHERE name = 'inventory_history_v1'"
+    ).fetchone():
+        today = date.today().isoformat()
+        conn.execute(
+            "INSERT INTO inventory_history "
+            "(item_id, item_name, event_date, stock, change_qty, action) "
+            "SELECT id, name, ?, stock, 0, 'opening' FROM items WHERE category = 'アメニティ'",
+            (today,),
+        )
+        conn.execute(
+            "INSERT INTO app_migrations (name) VALUES ('inventory_history_v1')"
+        )
     conn.commit()
     conn.close()
+
+
+def record_inventory_history(conn, item_id, action, change_qty, event_date=None):
+    item = conn.execute(
+        "SELECT name, category, stock FROM items WHERE id = ?", (item_id,)
+    ).fetchone()
+    if item and item["category"] == "アメニティ":
+        conn.execute(
+            "INSERT INTO inventory_history "
+            "(item_id, item_name, event_date, stock, change_qty, action) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (item_id, item["name"], event_date or date.today().isoformat(),
+             item["stock"], change_qty, action),
+        )
 
 
 def sync_item_stock(conn, item_id):
@@ -249,6 +287,7 @@ def add_inventory_batch(conn, item_id, qty, expiry_date=None, received_date=None
             (item_id, qty, received_date, expiry_date),
         )
     sync_item_stock(conn, item_id)
+    record_inventory_history(conn, item_id, "received", qty)
 
 
 def receive_due_orders(conn, today):
@@ -293,7 +332,7 @@ def auto_receive_due_orders():
         flash(message.format(count=len(received)))
 
 
-def consume_inventory(conn, item_id, qty, today):
+def consume_inventory(conn, item_id, qty, today, action="used"):
     remaining = qty
     batches = conn.execute(
         "SELECT id, qty FROM inventory_batches "
@@ -313,7 +352,10 @@ def consume_inventory(conn, item_id, qty, today):
         if remaining == 0:
             break
     sync_item_stock(conn, item_id)
-    return qty - remaining
+    used = qty - remaining
+    if used:
+        record_inventory_history(conn, item_id, action, -used)
+    return used
 
 
 # ---------- ログイン / ロール ----------
@@ -600,6 +642,7 @@ def discard_batch(bid):
     if b:
         conn.execute("DELETE FROM inventory_batches WHERE id = ?", (bid,))
         sync_item_stock(conn, b["item_id"])
+        record_inventory_history(conn, b["item_id"], "discarded", -b["qty"])
         conn.commit()
         flash(f"{b['qty']}個を廃棄として在庫から外しました")
     conn.close()
@@ -660,6 +703,121 @@ def orders_page():
                            today=date.today().isoformat())
 
 
+@app.route("/analytics")
+@login_required
+def analytics_page():
+    today = date.today()
+    period = request.args.get("period", "30")
+    if period not in {"7", "30", "90"}:
+        period = "30"
+    days = int(period)
+    start = today - timedelta(days=days - 1)
+    start_text, today_text = start.isoformat(), today.isoformat()
+
+    conn = get_db()
+    items = conn.execute(
+        "SELECT id, name, category, stock, min_stock FROM items "
+        "WHERE category = 'アメニティ' ORDER BY name"
+    ).fetchall()
+    item_id = request.args.get("item_id", type=int)
+    item_ids = {item["id"] for item in items}
+    if item_id not in item_ids:
+        item_id = items[0]["id"] if items else None
+    selected_item = next((item for item in items if item["id"] == item_id), None)
+
+    reservations = {
+        row["date"]: row["guests"]
+        for row in conn.execute(
+            "SELECT date, SUM(guests) AS guests FROM reservations "
+            "WHERE date BETWEEN ? AND ? GROUP BY date",
+            (start_text, today_text),
+        )
+    }
+    orders = {}
+    for row in conn.execute(
+        "SELECT o.ordered_date AS date, SUM(o.qty) AS qty FROM orders o "
+        "JOIN items i ON i.id = o.item_id "
+        "WHERE i.category = 'アメニティ' AND o.status != 'cancelled' "
+        "AND o.ordered_date BETWEEN ? AND ? GROUP BY o.ordered_date",
+        (start_text, today_text),
+    ):
+        orders.setdefault(row["date"], {"placed": 0, "received": 0})["placed"] = row["qty"]
+    for row in conn.execute(
+        "SELECT o.received_date AS date, SUM(o.qty) AS qty FROM orders o "
+        "JOIN items i ON i.id = o.item_id "
+        "WHERE i.category = 'アメニティ' AND o.status = 'received' "
+        "AND o.received_date BETWEEN ? AND ? GROUP BY o.received_date",
+        (start_text, today_text),
+    ):
+        orders.setdefault(row["date"], {"placed": 0, "received": 0})["received"] = row["qty"]
+
+    stock_history = []
+    if item_id is not None:
+        baseline = conn.execute(
+            "SELECT stock FROM inventory_history WHERE item_id = ? AND event_date < ? "
+            "AND item_id IN (SELECT id FROM items WHERE category = 'アメニティ') "
+            "ORDER BY event_date DESC, id DESC LIMIT 1",
+            (item_id, start_text),
+        ).fetchone()
+        history_rows = conn.execute(
+            "SELECT event_date, stock FROM inventory_history "
+            "WHERE item_id = ? AND event_date BETWEEN ? AND ? "
+            "AND item_id IN (SELECT id FROM items WHERE category = 'アメニティ') "
+            "ORDER BY event_date, id",
+            (item_id, start_text, today_text),
+        ).fetchall()
+        daily_stock = {row["event_date"]: row["stock"] for row in history_rows}
+        last_stock = baseline["stock"] if baseline else None
+        current = start
+        while current <= today:
+            day = current.isoformat()
+            if day in daily_stock:
+                last_stock = daily_stock[day]
+            stock_history.append({
+                "label": current.strftime("%m/%d"),
+                "value": last_stock,
+            })
+            current += timedelta(days=1)
+
+    date_labels = []
+    reservation_values = []
+    placed_values = []
+    received_values = []
+    current = start
+    while current <= today:
+        day = current.isoformat()
+        date_labels.append(current.strftime("%m/%d"))
+        reservation_values.append(reservations.get(day, 0))
+        order_data = orders.get(day, {"placed": 0, "received": 0})
+        placed_values.append(order_data["placed"])
+        received_values.append(order_data["received"])
+        current += timedelta(days=1)
+
+    upcoming_end = (today + timedelta(days=6)).isoformat()
+    upcoming_guests = conn.execute(
+        "SELECT COALESCE(SUM(guests), 0) FROM reservations WHERE date BETWEEN ? AND ?",
+        (today_text, upcoming_end),
+    ).fetchone()[0]
+    received_qty = conn.execute(
+        "SELECT COALESCE(SUM(o.qty), 0) FROM orders o "
+        "JOIN items i ON i.id = o.item_id "
+        "WHERE i.category = 'アメニティ' AND o.status = 'received' "
+        "AND o.received_date BETWEEN ? AND ?",
+        (start_text, today_text),
+    ).fetchone()[0]
+    conn.close()
+
+    max_stock = max((item["stock"] for item in items), default=0) or 1
+    return render_template(
+        "analytics.html", items=items, selected_item=selected_item, period=period,
+        date_labels=date_labels, reservation_values=reservation_values,
+        placed_values=placed_values, received_values=received_values,
+        stock_history=stock_history, upcoming_guests=upcoming_guests,
+        received_qty=received_qty, max_stock=max_stock,
+        history_start=start_text,
+    )
+
+
 @app.route("/orders/<int:oid>/receive", methods=["POST"])
 @login_required
 def receive_order(oid):
@@ -709,7 +867,7 @@ def apply_hk():
         amenities = conn.execute("SELECT * FROM items WHERE category = 'アメニティ'").fetchall()
         for it in amenities:
             used = math.ceil(it["per_guest"] * total)
-            consume_inventory(conn, it["id"], used, today)
+            consume_inventory(conn, it["id"], used, today, action="housekeeping")
         conn.execute("INSERT INTO hk_log (date, user) VALUES (?, ?)", (today.isoformat(), session["user"]))
         conn.commit()
         flash(f"アメニティ{len(amenities)}品目の本日分の消費を反映しました")
@@ -743,7 +901,7 @@ def apply_food():
         foods = conn.execute("SELECT * FROM items WHERE category = '食材'").fetchall()
         for it in foods:
             used = math.ceil(it["per_guest"] * total)
-            consume_inventory(conn, it["id"], used, today)
+            consume_inventory(conn, it["id"], used, today, action="food")
         conn.execute("INSERT INTO food_log (date, user) VALUES (?, ?)", (today.isoformat(), session["user"]))
         conn.commit()
         flash(f"食材{len(foods)}品目の本日分の消費を反映しました")
@@ -802,6 +960,8 @@ def add_item():
         )
         if stock:
             add_inventory_batch(conn, cursor.lastrowid, stock, expiry)
+        else:
+            record_inventory_history(conn, cursor.lastrowid, "opening", 0)
         conn.commit()
         conn.close()
         flash("品目を追加しました")
@@ -837,6 +997,9 @@ def edit_item(item_id):
 @admin_required
 def delete_item(item_id):
     conn = get_db()
+    item = conn.execute("SELECT stock FROM items WHERE id = ?", (item_id,)).fetchone()
+    if item:
+        record_inventory_history(conn, item_id, "deleted", -item["stock"])
     conn.execute("DELETE FROM inventory_batches WHERE item_id = ?", (item_id,))
     conn.execute("DELETE FROM items WHERE id = ?", (item_id,))
     conn.commit()

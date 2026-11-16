@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ tr("データ分析") }}</h1>
+
+<div class="analytics-summary">
+  <div class="metric-card">
+    <span>{{ tr("登録品目") }}</span>
+    <strong>{{ items|length }}</strong>
+  </div>
+  <div class="metric-card">
+    <span>{{ tr("今後7日間の予約人数") }}</span>
+    <strong>{{ upcoming_guests }}</strong>
+  </div>
+  <div class="metric-card">
+    <span>{{ tr("期間内の入荷数量") }}</span>
+    <strong>{{ received_qty }}</strong>
+  </div>
+</div>
+
+<form class="analytics-filter" method="get">
+  <label>{{ tr("在庫推移の品目") }}
+    <select name="item_id">
+      {% for item in items %}
+      <option value="{{ item.id }}" {{ 'selected' if selected_item and item.id == selected_item.id }}>
+        {{ item.name }}（{{ tr(item.category) }}）
+      </option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>{{ tr("表示期間") }}
+    <select name="period">
+      <option value="7" {{ 'selected' if period == '7' }}>{{ tr("7日") }}</option>
+      <option value="30" {{ 'selected' if period == '30' }}>{{ tr("30日") }}</option>
+      <option value="90" {{ 'selected' if period == '90' }}>{{ tr("90日") }}</option>
+    </select>
+  </label>
+  <button type="submit">{{ tr("表示") }}</button>
+</form>
+
+<div class="analytics-grid">
+  <section class="chart-card">
+    <h2>{{ tr("日別の在庫推移") }}</h2>
+    {% if selected_item %}
+    <p>{{ selected_item.name }} — {{ tr("在庫数") }}</p>
+    <canvas id="stock-chart" role="img" aria-label="{{ tr('日別の在庫推移') }}"></canvas>
+    {% else %}
+    <p>{{ tr("品目データがありません") }}</p>
+    {% endif %}
+    <p class="history-note">{{ tr("在庫履歴は分析機能を有効にした日から記録されます。それ以前の正確な日別在庫は保存されていないため表示できません。") }}</p>
+  </section>
+
+  <section class="chart-card">
+    <h2>{{ tr("日別の予約人数") }}</h2>
+    <p>{{ tr("登録された予約人数の推移") }}</p>
+    <canvas id="reservation-chart" role="img" aria-label="{{ tr('日別の予約人数') }}"></canvas>
+  </section>
+
+  <section class="chart-card">
+    <h2>{{ tr("発注・入荷数量") }}</h2>
+    <p class="chart-legend">
+      <span><i class="legend-dot"></i>{{ tr("発注数量") }}</span>
+      <span><i class="legend-dot received"></i>{{ tr("入荷数量") }}</span>
+    </p>
+    <canvas id="order-chart" role="img" aria-label="{{ tr('発注・入荷数量') }}"></canvas>
+  </section>
+
+  <section class="stock-list-card">
+    <h2>{{ tr("現在の在庫") }}</h2>
+    <div class="stock-list">
+      {% for item in items %}
+      <div class="stock-row">
+        <span>{{ item.name }}</span>
+        <span class="stock-track"><span class="stock-fill"
+          style="display:block;width:{{ (item.stock / max_stock * 100)|round(1) }}%"></span></span>
+        <strong>{{ item.stock }}</strong>
+      </div>
+      {% else %}
+      <p>{{ tr("品目データがありません") }}</p>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<script>
+const analyticsLabels = {{ date_labels|tojson }};
+const stockValues = {{ stock_history|map(attribute='value')|list|tojson }};
+const reservationValues = {{ reservation_values|tojson }};
+const placedValues = {{ placed_values|tojson }};
+const receivedValues = {{ received_values|tojson }};
+
+function drawChart(id, series, lineMode) {
+  const canvas = document.getElementById(id);
+  if (!canvas) return;
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (!width || !height) return;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+  const left = 42, right = 10, top = 12, bottom = 30;
+  const plotWidth = width - left - right;
+  const plotHeight = height - top - bottom;
+  const values = series.flatMap(item => item.values).filter(value => value !== null);
+  const maxValue = Math.max(1, ...values);
+  const step = Math.max(1, Math.ceil(maxValue / 4));
+  const maxAxis = step * 4;
+
+  ctx.font = "11px sans-serif";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.strokeStyle = "#e8e3dd";
+  ctx.fillStyle = "#827c73";
+  for (let tick = 0; tick <= 4; tick++) {
+    const value = maxAxis - tick * step;
+    const y = top + tick * plotHeight / 4;
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(width - right, y);
+    ctx.stroke();
+    ctx.fillText(String(value), left - 7, y);
+  }
+
+  const count = analyticsLabels.length;
+  const x = index => left + (count <= 1 ? plotWidth / 2 : index * plotWidth / (count - 1));
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  const labelIndexes = [...new Set([0, Math.floor((count - 1) / 2), count - 1])];
+  labelIndexes.forEach(index => {
+    if (index >= 0) ctx.fillText(analyticsLabels[index], x(index), height - bottom + 8);
+  });
+
+  if (lineMode) {
+    series.forEach(item => {
+      ctx.strokeStyle = item.color;
+      ctx.fillStyle = item.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      let drawing = false;
+      item.values.forEach((value, index) => {
+        if (value === null) {
+          drawing = false;
+          return;
+        }
+        const px = x(index);
+        const py = top + plotHeight - value / maxAxis * plotHeight;
+        if (drawing) ctx.lineTo(px, py);
+        else { ctx.moveTo(px, py); drawing = true; }
+      });
+      ctx.stroke();
+      item.values.forEach((value, index) => {
+        if (value === null) return;
+        ctx.beginPath();
+        ctx.arc(x(index), top + plotHeight - value / maxAxis * plotHeight, 3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    });
+    return;
+  }
+
+  const slot = plotWidth / Math.max(1, count);
+  const groupWidth = Math.min(24, slot * .72);
+  const barWidth = groupWidth / series.length;
+  series.forEach((item, seriesIndex) => {
+    ctx.fillStyle = item.color;
+    item.values.forEach((value, index) => {
+      const barHeight = value / maxAxis * plotHeight;
+      const startX = left + index * slot + (slot - groupWidth) / 2 + seriesIndex * barWidth;
+      ctx.fillRect(startX, top + plotHeight - barHeight, Math.max(1, barWidth - 2), barHeight);
+    });
+  });
+}
+
+function renderAnalytics() {
+  drawChart("stock-chart", [{ values: stockValues, color: "#786e62" }], true);
+  drawChart("reservation-chart", [{ values: reservationValues, color: "#8a8176" }], false);
+  drawChart("order-chart", [
+    { values: placedValues, color: "#786e62" },
+    { values: receivedValues, color: "#b6aa99" }
+  ], false);
+}
+renderAnalytics();
+window.addEventListener("resize", renderAnalytics);
+</script>
+{% endblock %}
