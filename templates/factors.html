@@ -11,12 +11,14 @@
     <td>{{ r.label }}</td>
     <td>
       <form method="post" action="/factors/{{ r.id }}/edit">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="number" step="0.05" name="factor" value="{{ r.factor }}">
         <button>{{ tr("保存") }}</button>
       </form>
     </td>
     <td>
       <form method="post" action="/factors/{{ r.id }}/delete" onsubmit="return confirm('{{ tr('削除しますか？') }}')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="danger">{{ tr("削除") }}</button>
       </form>
     </td>
@@ -26,6 +28,7 @@
 
 <h3>{{ tr("係数を追加") }}</h3>
 <form method="post" action="/factors/add">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   {{ tr("種類") }}: <select name="kind">
     <option value="group_type">{{ tr("団体/個人") }}</option>
     <option value="age_group">{{ tr("年代") }}</option>

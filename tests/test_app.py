@@ -14,6 +14,30 @@ def days(n):
     return (TODAY + timedelta(days=n)).isoformat()
 
 
+def test_postgres_adapter_translates_placeholders_and_supports_both_row_access_styles():
+    class FakeConnection:
+        def execute(self, statement, parameters):
+            self.statement = statement
+            self.parameters = parameters
+
+    raw_connection = FakeConnection()
+    hotel.PostgreSQLConnection(raw_connection).execute(
+        "SELECT ? AS value", (7,)
+    )
+    assert raw_connection.statement == "SELECT %s AS value"
+    assert raw_connection.parameters == (7,)
+
+    class Column:
+        name = "value"
+
+    class Cursor:
+        description = [Column()]
+
+    row = hotel.postgres_row(Cursor())((7,))
+    assert row["value"] == 7
+    assert row[0] == 7
+
+
 @pytest.fixture
 def db_path(tmp_path, monkeypatch):
     path = tmp_path / "test.db"
@@ -34,6 +58,7 @@ def conn(db_path):
 @pytest.fixture
 def client(db_path):
     hotel.app.config["TESTING"] = True
+    hotel.app.config["WTF_CSRF_ENABLED"] = False
     c = hotel.app.test_client()
     with c.session_transaction() as s:   # 管理者としてログイン済みにする
         s["user"], s["role"] = "admin", "admin"
@@ -163,6 +188,18 @@ def test_index_requires_login(db_path):
     assert res.status_code == 302 and "/login" in res.headers["Location"]
     analytics = hotel.app.test_client().get("/analytics")
     assert analytics.status_code == 302 and "/login" in analytics.headers["Location"]
+
+
+def test_post_without_csrf_token_is_rejected(client, monkeypatch):
+    monkeypatch.setitem(hotel.app.config, "WTF_CSRF_ENABLED", True)
+    response = client.post("/hk/apply")
+    assert response.status_code == 400
+
+
+def test_post_forms_render_csrf_tokens(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert b'name="csrf_token" value="' in response.data
 
 
 def test_language_switch_translates_all_main_pages(client):

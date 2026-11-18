@@ -4,6 +4,7 @@
 
 <h3>{{ tr("品目を追加") }}</h3>
 <form method="post" action="/items/add">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   {{ tr("名前:") }} <input type="text" name="name" required>
   {{ tr("種類: アメニティ") }}
   {{ tr("初期在庫:") }} <input type="number" name="stock" value="0" min="0">
@@ -26,6 +27,7 @@
     <td>{{ it.stock }}</td>
     <td>
       <form method="post" action="/items/{{ it.id }}/edit">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="number" step="0.1" name="per_guest" value="{{ it.per_guest }}">
         <input type="number" name="min_stock" value="{{ it.min_stock }}">
         <input type="number" name="lead_days" value="{{ it.lead_days }}">
@@ -37,6 +39,7 @@
     </td>
     <td>
       <form method="post" action="/items/{{ it.id }}/delete" onsubmit="return confirm('{{ tr('削除しますか？') }}')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="danger">{{ tr("削除") }}</button>
       </form>
     </td>

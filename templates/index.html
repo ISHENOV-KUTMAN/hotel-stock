@@ -8,11 +8,13 @@
     {{ tr("✅ 本日の朝HKは反映済みです（アメニティの本日分は在庫から差し引き済み）") }}
     {% if session.role == 'admin' %}
       <form method="post" action="/hk/reset" style="display:inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button>{{ tr("反映済みフラグを解除（テスト用）") }}</button>
       </form>
     {% endif %}
   {% else %}
     <form method="post" action="/hk/apply" onsubmit="return confirm('{{ tr('本日分のアメニティ消費を在庫から差し引きます。よろしいですか？') }}')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       {{ tr("朝のHKが終わったら押してください：") }}
       <button>{{ tr("朝のHK完了 → アメニティの消費を反映") }}</button>
     </form>
@@ -38,6 +40,7 @@
 {% if need_rows %}
 <form method="post" action="/order/place"
       onsubmit="return confirm('{{ tr('{count}品目をまとめて発注します。よろしいですか？', count=need_rows|length) }}')">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="period" value="{{ period }}">
   {% for r in need_rows %}
     <input type="hidden" name="item_id" value="{{ r.id }}">
@@ -71,6 +74,7 @@
     <td>
       {% if r.order > 0 %}
       <form method="post" action="/order/place">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="item_id" value="{{ r.id }}">
         <input type="hidden" name="period" value="{{ period }}">
         <input type="number" name="qty" min="1" value="{{ r.order }}" style="width:70px">
@@ -83,6 +87,7 @@
     </td>
     <td>
       <form method="post" action="/update">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="id" value="{{ r.id }}">
         <select name="change" class="delta-select">
           <option value="0" selected>{{ tr("変更なし") }}</option>

@@ -4,6 +4,7 @@
 
 <h2>{{ tr("予約を追加") }}</h2>
 <form method="post" action="/reservations/add">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   {{ tr("日付:") }} <input type="date" name="date" value="{{ today }}" required>
   {{ tr("人数:") }} <input type="number" name="guests" min="1" value="1" style="width:80px" required>
   {{ tr("年代:") }}
@@ -29,6 +30,7 @@
 <p>{{ tr("同じ日付のデータを再アップロードすると、その日の分は置き換わります。") }}</p>
 
 <form method="post" action="/reservations/upload" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="file" name="file" accept=".csv" required>
   <button>{{ tr("アップロード") }}</button>
 </form>
@@ -44,6 +46,7 @@
     <td>{{ r.group_type }}</td>
     <td>
       <form method="post" action="/reservations/{{ r.id }}/delete" style="display:inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="danger">{{ tr("削除") }}</button>
       </form>
     </td>
@@ -54,6 +57,7 @@
 </table>
 
 <form method="post" action="/reservations/clear" onsubmit="return confirm('{{ tr('すべて削除しますか？') }}')">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <button class="danger">{{ tr("予約データをすべて削除") }}</button>
 </form>
 {% endblock %}

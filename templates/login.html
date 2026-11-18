@@ -51,6 +51,7 @@
   <section class="login-card">
     <h2>{{ tr("ログイン") }}</h2>
     <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <p>{{ tr("ユーザー名:") }} <input type="text" name="username" required></p>
       <p>{{ tr("パスワード:") }}
         <span class="password-field">

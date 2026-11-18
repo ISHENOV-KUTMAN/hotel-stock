@@ -8,7 +8,9 @@ from datetime import date, datetime, timedelta
 from functools import wraps
 from urllib.parse import urlsplit
 
+import psycopg
 from flask import Flask, flash, redirect, render_template, request, session, url_for
+from flask_wtf.csrf import CSRFProtect
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from i18n import translate
@@ -22,8 +24,63 @@ except ImportError:
 app = Flask(__name__)
 # 秘密の値は、コードに書かず環境変数(.env)から読む。なければ起動ごとにランダム生成する
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
-DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stock.db")
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE") == "1",
+)
+csrf = CSRFProtect(app)
+DATABASE_URL = os.environ.get("DATABASE_URL")
+if DATABASE_URL and DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://"):]
+DB = os.path.abspath(os.environ.get(
+    "DATABASE_PATH",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "stock.db"),
+))
 PERIODS = {"1": "今日", "7": "今週", "30": "今月"}
+INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg.IntegrityError)
+
+
+class PostgreSQLConnection:
+    def __init__(self, connection):
+        self.connection = connection
+
+    def execute(self, sql, parameters=()):
+        return self.connection.execute(sql.replace("?", "%s"), parameters)
+
+    def executemany(self, sql, parameters):
+        return self.connection.executemany(sql.replace("?", "%s"), parameters)
+
+    def executescript(self, script):
+        for statement in script.split(";"):
+            if statement.strip():
+                self.execute(statement)
+
+    def commit(self):
+        self.connection.commit()
+
+    def close(self):
+        self.connection.close()
+
+
+def postgres_row(cursor):
+    def make_row(values):
+        columns = [column.name for column in cursor.description]
+        row = dict(zip(columns, values))
+        return PostgreSQLRow(row, values)
+
+    return make_row
+
+
+class PostgreSQLRow(dict):
+    def __init__(self, values_by_name, values_by_index):
+        super().__init__(values_by_name)
+        self.values_by_index = values_by_index
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self.values_by_index[key]
+        return super().__getitem__(key)
 
 
 @app.context_processor
@@ -57,6 +114,9 @@ def set_language():
 
 
 def get_db():
+    if DATABASE_URL:
+        connection = psycopg.connect(DATABASE_URL, row_factory=postgres_row)
+        return PostgreSQLConnection(connection)
     conn = sqlite3.connect(DB)
     conn.row_factory = sqlite3.Row
     return conn
@@ -73,7 +133,7 @@ def initial_password(env_name, username):
 
 def init_db():
     conn = get_db()
-    conn.executescript("""
+    schema = """
         CREATE TABLE IF NOT EXISTS items (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
@@ -107,11 +167,11 @@ def init_db():
         );
         CREATE TABLE IF NOT EXISTS hk_log (
             date TEXT PRIMARY KEY,
-            user TEXT
+            "user" TEXT
         );
         CREATE TABLE IF NOT EXISTS food_log (
             date TEXT PRIMARY KEY,
-            user TEXT
+            "user" TEXT
         );
         CREATE TABLE IF NOT EXISTS orders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -145,10 +205,20 @@ def init_db():
         CREATE TABLE IF NOT EXISTS app_migrations (
             name TEXT PRIMARY KEY
         );
-    """)
-    item_columns = {
-        row["name"] for row in conn.execute("PRAGMA table_info(items)")
-    }
+    """
+    if DATABASE_URL:
+        schema = schema.replace(
+            "INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY"
+        )
+    conn.executescript(schema)
+    if DATABASE_URL:
+        column_rows = conn.execute(
+            "SELECT column_name AS name FROM information_schema.columns "
+            "WHERE table_schema = current_schema() AND table_name = 'items'"
+        )
+    else:
+        column_rows = conn.execute("PRAGMA table_info(items)")
+    item_columns = {row["name"] for row in column_rows}
     if "shelf_life_days" not in item_columns:
         conn.execute("ALTER TABLE items ADD COLUMN shelf_life_days INTEGER")
     if conn.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 0:
@@ -868,7 +938,10 @@ def apply_hk():
         for it in amenities:
             used = math.ceil(it["per_guest"] * total)
             consume_inventory(conn, it["id"], used, today, action="housekeeping")
-        conn.execute("INSERT INTO hk_log (date, user) VALUES (?, ?)", (today.isoformat(), session["user"]))
+        conn.execute(
+            'INSERT INTO hk_log (date, "user") VALUES (?, ?)',
+            (today.isoformat(), session["user"]),
+        )
         conn.commit()
         flash(f"アメニティ{len(amenities)}品目の本日分の消費を反映しました")
     conn.close()
@@ -902,7 +975,10 @@ def apply_food():
         for it in foods:
             used = math.ceil(it["per_guest"] * total)
             consume_inventory(conn, it["id"], used, today, action="food")
-        conn.execute("INSERT INTO food_log (date, user) VALUES (?, ?)", (today.isoformat(), session["user"]))
+        conn.execute(
+            'INSERT INTO food_log (date, "user") VALUES (?, ?)',
+            (today.isoformat(), session["user"]),
+        )
         conn.commit()
         flash(f"食材{len(foods)}品目の本日分の消費を反映しました")
     conn.close()
@@ -952,16 +1028,22 @@ def add_item():
         if expiry:
             date.fromisoformat(expiry)
         conn = get_db()
-        cursor = conn.execute(
+        insert_sql = (
             "INSERT INTO items (name, category, stock, per_guest, min_stock, lead_days, "
-            "shelf_life_days, expiry_date) VALUES (?,?,?,?,?,?,?,?)",
+            "shelf_life_days, expiry_date) VALUES (?,?,?,?,?,?,?,?)"
+        )
+        if DATABASE_URL:
+            insert_sql += " RETURNING id"
+        cursor = conn.execute(
+            insert_sql,
             (name, "アメニティ", stock, per_guest, min_stock, lead_days,
              shelf_life_days, expiry),
         )
+        item_id = cursor.fetchone()["id"] if DATABASE_URL else cursor.lastrowid
         if stock:
-            add_inventory_batch(conn, cursor.lastrowid, stock, expiry)
+            add_inventory_batch(conn, item_id, stock, expiry)
         else:
-            record_inventory_history(conn, cursor.lastrowid, "opening", 0)
+            record_inventory_history(conn, item_id, "opening", 0)
         conn.commit()
         conn.close()
         flash("品目を追加しました")
@@ -1032,7 +1114,7 @@ def add_factor():
         flash("係数を追加しました")
     except ValueError:
         flash("係数は数字で入力してください")
-    except sqlite3.IntegrityError:
+    except INTEGRITY_ERRORS:
         flash("同じ名前の係数がすでにあります")
     return redirect(url_for("factors_page"))
 

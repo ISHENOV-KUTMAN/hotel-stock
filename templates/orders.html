@@ -19,12 +19,14 @@
     <td>
       <form method="post" action="/orders/{{ o.id }}/receive"
             onsubmit="return confirm('{{ tr('{name} {qty}個を入荷として在庫に加えます。よろしいですか？', name=o.item_name, qty=o.qty) }}')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button>{{ tr("入荷済みにする") }}</button>
       </form>
     </td>
     <td>
       {% if session.role == 'admin' %}
       <form method="post" action="/orders/{{ o.id }}/cancel" onsubmit="return confirm('{{ tr('この発注を取り消しますか？') }}')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="danger">{{ tr("取消") }}</button>
       </form>
       {% else %}-{% endif %}

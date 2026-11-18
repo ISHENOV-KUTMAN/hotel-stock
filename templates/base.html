@@ -5,28 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ tr("在庫・発注提案") }}</title>
   <style>
-    :root { color-scheme: light; --ink: #302d29; --muted: #827c73; --line: #e6e1db;
-            --canvas: #f2f0ed; --paper: #fffdfa; --sidebar: #302b28; --sidebar-muted: #b6aea5;
-            --accent: #84796c; --accent-soft: #ebe6df; --shadow: 0 4px 16px rgba(48,39,29,.06); }
+    :root { color-scheme: light; --ink: #272c33; --muted: #7d8792; --line: #dde3ea;
+            --canvas: #f3f5f7; --paper: #ffffff; --sidebar: #1f2e4d; --sidebar-muted: #aab8d1;
+            --accent: #398F91; --accent-green: #43a68a; --shadow: 0 3px 10px rgba(31,46,77,.08); }
     * { box-sizing: border-box; }
     body { margin: 0; color: var(--ink); background: var(--canvas);
            font-family: Inter, "Segoe UI", "Yu Gothic", Meiryo, sans-serif; font-size: 15px; }
-    a { color: #62594f; }
+    a { color: var(--accent); }
     button, input, select { font: inherit; }
-    button { padding: 8px 13px; border: 1px solid #d5cec5; border-radius: 7px;
-             background: #e9e5e0; color: #332f2b; cursor: pointer; }
-    button:hover { background: #ded8d0; }
+    button { padding: 8px 13px; border: 1px solid #d4dde7; border-radius: 7px;
+             background: #edf3f8; color: #29384a; cursor: pointer; }
+    button:hover { background: #e2ebf3; }
     input[type=text], input[type=password], input[type=number], input[type=date], input[type=file],
     select { padding: 8px 9px; border: 1px solid #d8d2ca; border-radius: 6px;
              background: #fffdfa; color: var(--ink); }
-    input:focus, select:focus { outline: 2px solid #aaa195; outline-offset: 1px; }
+    input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
     .app-shell { display: flex; min-height: 100vh; }
-    .sidebar { position: sticky; top: 0; display: flex; flex: 0 0 238px; flex-direction: column;
-               width: 238px; height: 100vh; padding: 24px 14px 16px; background: var(--sidebar);
+    .sidebar { position: sticky; top: 0; display: flex; flex: 0 0 220px; flex-direction: column;
+               width: 220px; height: 100vh; padding: 28px 14px 16px; background: var(--sidebar);
                color: white; }
     .brand { display: flex; align-items: center; gap: 11px; padding: 0 8px 25px; }
     .brand-mark { display: grid; width: 38px; height: 38px; place-items: center;
-                  border: 1px solid #9c8b72; border-radius: 11px; color: #e2d0aa; font-weight: 700; }
+                  border-radius: 11px; color: white; background: linear-gradient(135deg, #4e91c9, #43a68a); font-weight: 800; }
     .brand strong, .brand small { display: block; }
     .brand strong { font-family: Georgia, serif; font-size: 16px; }
     .brand small { margin-top: 3px; color: var(--sidebar-muted); font-size: 10px; letter-spacing: .1em; }
@@ -35,13 +35,13 @@
     .sidebar-nav a, .sidebar-footer a { display: flex; align-items: center; gap: 11px; min-height: 39px;
         padding: 8px 10px; border-radius: 7px; color: var(--sidebar-muted); text-decoration: none; }
     .sidebar-nav a:hover, .sidebar-footer a:hover { background: rgba(255,255,255,.07); color: white; }
-    .sidebar-nav a.active { background: #49423b; box-shadow: inset 3px 0 #b5a180; color: white; }
+    .sidebar-nav a.active { background: #2e4a73; box-shadow: inset 3px 0 #62a7dd; color: white; }
     .nav-icon { width: 20px; color: #b9aa91; text-align: center; }
     .sidebar-footer { display: grid; gap: 3px; margin-top: auto; padding-top: 14px;
                       border-top: 1px solid rgba(255,255,255,.12); }
     .user-avatar { display: block; flex: 0 0 44px; width: 44px; height: 44px;
-                   border: 1px solid rgba(226,208,170,.75); border-radius: 50%;
-                   object-fit: cover; background: #49423b; }
+                   border: 1px solid rgba(57,143,145,.75); border-radius: 50%;
+                   object-fit: cover; background: #398F91; }
     .app-main { min-width: 0; flex: 1; }
     .topbar { display: flex; min-height: 66px; align-items: center; justify-content: space-between;
               gap: 18px; padding: 12px 30px; border-bottom: 1px solid var(--line); background: var(--paper); }
@@ -49,7 +49,7 @@
     .topbar-tools { display: flex; align-items: center; gap: 14px; color: var(--muted); }
     .topbar-tools form { margin: 0; }
     .topbar-tools select { padding: 6px 8px; }
-    .topbar-tools a { color: #62594f; text-decoration: none; }
+    .topbar-tools a { color: var(--accent); text-decoration: none; }
     .page-content { width: min(100%, 1500px); margin: 0 auto; padding: 28px 30px 48px; }
     .page-content h1 { margin: 0 0 20px; font-family: Georgia, "Yu Mincho", serif; font-size: 27px; }
     .page-content h2 { margin: 28px 0 12px; font-family: Georgia, "Yu Mincho", serif; font-size: 20px; }
@@ -61,7 +61,7 @@
             border-spacing: 0; border-radius: 11px; background: var(--paper); box-shadow: var(--shadow); }
     th, td { min-width: 72px; padding: 11px 10px; border-right: 1px solid var(--line);
              border-bottom: 1px solid var(--line); text-align: center; }
-    th { background: #e9e5e0; color: #5b554d; font-size: 12px; font-weight: 650; white-space: nowrap; }
+    th { background: #398F91; color: white; font-size: 12px; font-weight: 650; white-space: nowrap; }
     tr:last-child td { border-bottom: 0; }
     th:last-child, td:last-child { border-right: 0; }
     td form { margin: 0; }
@@ -71,13 +71,13 @@
     .neg { background: #f5dfdc; color: #9c332b; font-weight: bold; }
     .soon { background: #f5edda; }
     .expired { background: #f5dfdc; color: #9c332b; font-weight: bold; }
-    .flash { padding: 11px 14px; margin-bottom: 16px; border: 1px solid #d4c7b1;
-             border-radius: 8px; background: #f3ecdf; color: #514638; }
-    .hk { padding: 13px 15px; margin: 0 0 18px; border: 1px solid #d8d2ca;
-          border-radius: 10px; background: #e9e7e2; }
-    .tab { display: inline-block; padding: 7px 15px; border: 1px solid #cfc8bf; border-radius: 7px;
-           color: #5e574f; text-decoration: none; margin: 0 5px 5px 0; }
-    .tab:hover, .tab.active { background: #514a43; border-color: #514a43; color: white; }
+    .flash { padding: 11px 14px; margin-bottom: 16px; border: 1px solid #398F91;
+             border-radius: 8px; background: #398F91; color: white; }
+    .hk { padding: 13px 15px; margin: 0 0 18px; border: 1px solid #398F91;
+          border-radius: 10px; background: #398F91; color: white; }
+    .tab { display: inline-block; padding: 7px 15px; border: 1px solid #398F91; border-radius: 7px;
+           color: #398F91; text-decoration: none; margin: 0 5px 5px 0; }
+    .tab:hover, .tab.active { background: #398F91; border-color: #398F91; color: white; }
     .box { display: inline-block; vertical-align: top; min-width: 240px; margin: 10px 14px 12px 0;
            padding: 16px 18px; border: 1px solid var(--line); border-radius: 11px;
            background: var(--paper); box-shadow: var(--shadow); }
@@ -94,15 +94,15 @@
     .chart-card canvas { display: block; width: 100%; height: 260px; }
     .chart-legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 12px; }
     .legend-dot { display: inline-block; width: 9px; height: 9px; margin-right: 5px;
-                  border-radius: 50%; background: #82796e; }
-    .legend-dot.received { background: #b6aa99; }
+                  border-radius: 50%; background: #478dd0; }
+    .legend-dot.received { background: #45ab91; }
     .analytics-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
     .analytics-filter label { display: grid; gap: 5px; color: var(--muted); font-size: 13px; }
     .stock-list { display: grid; gap: 12px; margin-top: 16px; }
     .stock-row { display: grid; grid-template-columns: minmax(90px, 1fr) 3fr auto;
                  align-items: center; gap: 12px; font-size: 13px; }
     .stock-track { height: 9px; overflow: hidden; border-radius: 99px; background: #eeeae5; }
-    .stock-fill { height: 100%; border-radius: inherit; background: #84796c; }
+    .stock-fill { height: 100%; border-radius: inherit; background: #45ab91; }
     .danger { color: #9c332b; }
     .password-field { display: inline-flex; gap: 4px; align-items: center; }
     .password-field input { max-width: 240px; }
@@ -137,18 +137,18 @@
     <div class="app-shell">
       <aside class="sidebar">
         <div class="brand">
-          <span class="brand-mark">H</span>
-          <div><strong>Hotel Stock</strong><small>{{ tr("在庫管理") }}</small></div>
+          <span class="brand-mark">N</span>
+          <div><strong>NEXUS</strong><small>HOTEL STOCK</small></div>
         </div>
         <div class="sidebar-label">{{ tr("メニュー") }}</div>
         <nav class="sidebar-nav" aria-label="{{ tr('メニュー') }}">
           <a class="{{ 'active' if request.path == '/' }}" href="/"><span class="nav-icon">▦</span>{{ tr("発注提案") }}</a>
-          <a class="{{ 'active' if request.path == '/analytics' }}" href="/analytics"><span class="nav-icon">▥</span>{{ tr("データ分析") }}</a>
-          <a class="{{ 'active' if request.path == '/orders' }}" href="/orders"><span class="nav-icon">↪</span>{{ tr("発注履歴・入荷確認") }}</a>
+          <a class="{{ 'active' if request.path == '/analytics' }}" href="/analytics"><span class="nav-icon">▥</span>{{ tr("レポート") }}</a>
+          <a class="{{ 'active' if request.path == '/orders' }}" href="/orders"><span class="nav-icon">↪</span>{{ tr("発注履歴") }}</a>
           {% if session.role == 'admin' %}
-            <a class="{{ 'active' if request.path == '/items' }}" href="/items"><span class="nav-icon">□</span>{{ tr("品目管理") }}</a>
-            <a class="{{ 'active' if request.path == '/reservations' }}" href="/reservations"><span class="nav-icon">▤</span>{{ tr("予約CSV") }}</a>
-            <a class="{{ 'active' if request.path == '/factors' }}" href="/factors"><span class="nav-icon">⚙</span>{{ tr("係数設定") }}</a>
+              <a class="{{ 'active' if request.path == '/items' }}" href="/items"><span class="nav-icon">□</span>{{ tr("品目管理") }}</a>
+              <a class="{{ 'active' if request.path == '/reservations' }}" href="/reservations"><span class="nav-icon">▤</span>{{ tr("予約") }}</a>
+              <a class="{{ 'active' if request.path == '/factors' }}" href="/factors"><span class="nav-icon">⚙</span>{{ tr("設定") }}</a>
           {% endif %}
         </nav>
         <div class="sidebar-footer">
@@ -163,10 +163,11 @@
       </aside>
       <div class="app-main">
         <header class="topbar">
-          <div class="topbar-title">{{ tr("発注提案") if request.path == '/' else tr("データ分析") if request.path == '/analytics' else "Hotel Stock" }}</div>
+          <div class="topbar-title">{{ tr("発注提案") if request.path == '/' else tr("データ分析") if request.path == '/analytics' else tr("発注・在庫管理") }}</div>
           <div class="topbar-tools">
             <span class="topbar-user">{{ session.user }}（{{ tr("管理者" if session.role == 'admin' else "スタッフ") }}）</span>
             <form method="post" action="/language">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <input type="hidden" name="next" value="{{ request.full_path }}">
               <select name="language" aria-label="Language" onchange="this.form.submit()">
                 <option value="ja" {{ 'selected' if language == 'ja' }}>日本語</option>
@@ -179,6 +180,7 @@
   {% else %}
     <nav>
       <form method="post" action="/language" style="display:inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="next" value="{{ request.full_path }}">
         <select name="language" aria-label="Language" onchange="this.form.submit()">
           <option value="ja" {{ 'selected' if language == 'ja' }}>日本語</option>

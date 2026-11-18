@@ -41,7 +41,7 @@
 
 ## 技術スタック
 
-Python 3 / Flask / SQLite / Jinja2 / pytest
+Python 3 / Flask / SQLite（local）/ PostgreSQL（deployment）/ Jinja2 / pytest
 
 ## セットアップ（Windows PowerShell）
 
@@ -57,6 +57,25 @@ python app.py
 ```
 
 ブラウザで http://127.0.0.1:5000 を開きます。
+
+## Интернет аркылуу колдонуу (Render + PostgreSQL)
+
+Тиркеме интернеттен ачылат, бирок кампадагы маалыматтар логин менен корголот. GitHub репозиторийин жеке (private) бойдон калтырыңыз.
+
+1. Коддун өзгөрүүлөрүн GitHub'тагы private репозиторийге жөнөтүңүз; `.env` файлын репозиторийге кошпоңуз.
+2. Neon сыяктуу PostgreSQL провайдеринде база түзүп, `DATABASE_URL` байланышын көчүрүңүз.
+3. Render'де **New → Blueprint** тандап, бул репозиторийди туташтырыңыз. `render.yaml` кызматты даярдайт.
+4. Суралганда PostgreSQL URL'ин, күчтүү `ADMIN_PASSWORD` жана `STAFF_PASSWORD` маанилерин киргизиңиз. `SECRET_KEY` автоматтык түзүлөт.
+5. Биринчи жайгаштыруудан кийин жергиликтүү `stock.db` маалыматын PostgreSQL'ге көчүрүү үчүн Windows PowerShell'де:
+
+```powershell
+$env:DATABASE_URL = "PostgreSQL байланышы"
+python tools\migrate_sqlite_to_postgres.py --source stock.db --replace
+```
+
+`--replace` алыскы базадагы маалыматты толугу менен жергиликтүү базанын көчүрмөсү менен алмаштырат. Команданы бир жолу гана иштетиңиз. Көчүргөндөн кийин мурунку `admin` жана `staff` сырсөздөрү колдонулат. Миграция керек болбосо, бул кадамды өткөрүп жибериңиз; андай учурда Render'де көрсөткөн сырсөздөр иштейт.
+
+Deploy бүткөн соң Render берген URL'ди телефон же ноутбуктагы браузерден ачыңыз. Акысыз хостинг бош турганда убактылуу токтоп, биринчи ачылышы жай болушу мүмкүн.
 
 ### ログイン
 
@@ -84,8 +103,11 @@ pytest
 
 ```
 app.py                 # アプリ本体（ルート・計算ロジック・DB処理）
+wsgi.py                # PostgreSQLを初期化する本番エントリーポイント
+render.yaml            # Render公開用の設定
 templates/             # 画面（Jinja2）
 tests/test_app.py      # テスト
+tools/migrate_sqlite_to_postgres.py  # ローカルDBの初回移行
 tools/make_sample_csv.py   # サンプル予約CSVの作成
 add_amenities.py       # データ補助スクリプト（開発用）
 .env.example           # 設定の見本（.env は各自で作成）
@@ -100,7 +122,7 @@ add_amenities.py       # データ補助スクリプト（開発用）
 
 ## 既知の制限・今後の課題
 
-- フォームのCSRF対策は未実装（本番運用では Flask-WTF などを導入する）
+- フォーム送信は Flask-WTF の CSRF 保護を有効化しています。
 - 開発用サーバー（`flask run` 相当）での動作。本番は gunicorn 等を想定
 - 在庫予測は、将来の期限切れによる減少を考慮していない
 - 1人あたりの使用数・係数は見込み値で、実績データからの自動調整は未対応

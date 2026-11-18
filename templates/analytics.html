@@ -139,23 +139,35 @@ function drawChart(id, series, lineMode) {
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       let drawing = false;
-      item.values.forEach((value, index) => {
-        if (value === null) {
-          drawing = false;
-          return;
-        }
-        const px = x(index);
-        const py = top + plotHeight - value / maxAxis * plotHeight;
-        if (drawing) ctx.lineTo(px, py);
-        else { ctx.moveTo(px, py); drawing = true; }
-      });
+      const points = item.values
+        .map((value, index) => value === null ? null : {
+          px: x(index),
+          py: top + plotHeight - value / maxAxis * plotHeight,
+        })
+        .filter(Boolean);
+      if (!points.length) return;
+
+      ctx.moveTo(points[0].px, points[0].py);
+      for (let index = 1; index < points.length; index++) {
+        const previous = points[index - 1];
+        const current = points[index];
+        const middleX = (previous.px + current.px) / 2;
+        ctx.bezierCurveTo(middleX, previous.py, middleX, current.py, current.px, current.py);
+      }
       ctx.stroke();
-      item.values.forEach((value, index) => {
-        if (value === null) return;
-        ctx.beginPath();
-        ctx.arc(x(index), top + plotHeight - value / maxAxis * plotHeight, 3, 0, Math.PI * 2);
+
+      if (item.area) {
+        const gradient = ctx.createLinearGradient(0, top, 0, top + plotHeight);
+        gradient.addColorStop(0, item.area);
+        gradient.addColorStop(1, "rgba(71,141,208,0)");
+        ctx.save();
+        ctx.lineTo(points[points.length - 1].px, top + plotHeight);
+        ctx.lineTo(points[0].px, top + plotHeight);
+        ctx.closePath();
+        ctx.fillStyle = gradient;
         ctx.fill();
-      });
+        ctx.restore();
+      }
     });
     return;
   }
@@ -174,12 +186,20 @@ function drawChart(id, series, lineMode) {
 }
 
 function renderAnalytics() {
-  drawChart("stock-chart", [{ values: stockValues, color: "#786e62" }], true);
-  drawChart("reservation-chart", [{ values: reservationValues, color: "#8a8176" }], false);
+  drawChart("stock-chart", [{
+    values: stockValues,
+    color: "#478dd0",
+    area: "rgba(71,141,208,.22)",
+  }], true);
+  drawChart("reservation-chart", [{
+    values: reservationValues,
+    color: "#45ab91",
+    area: "rgba(69,171,145,.14)",
+  }], true);
   drawChart("order-chart", [
-    { values: placedValues, color: "#786e62" },
-    { values: receivedValues, color: "#b6aa99" }
-  ], false);
+    { values: placedValues, color: "#478dd0" },
+    { values: receivedValues, color: "#45ab91" }
+  ], true);
 }
 renderAnalytics();
 window.addEventListener("resize", renderAnalytics);
