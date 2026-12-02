@@ -2,15 +2,19 @@ import csv
 import io
 import math
 import os
+import random
 import secrets
 import sqlite3
+import time
 from datetime import date, datetime, timedelta
 from functools import wraps
+from threading import Thread
 from urllib.parse import urlsplit
 
 import psycopg
 from flask import Flask, flash, redirect, render_template, request, session, url_for
 from flask_wtf.csrf import CSRFProtect
+from werkzeug.serving import is_running_from_reloader
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from i18n import translate
@@ -38,6 +42,8 @@ DB = os.path.abspath(os.environ.get(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "stock.db"),
 ))
 PERIODS = {"1": "今日", "7": "今週", "30": "今月"}
+DEMO_BOOKING_DAYS = 30
+DEFAULT_ORDER_PERIOD = "30"
 INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg.IntegrityError)
 
 
@@ -159,6 +165,10 @@ def init_db():
             guests INTEGER NOT NULL,
             age_group TEXT,
             group_type TEXT
+        );
+        CREATE TABLE IF NOT EXISTS demo_reservation_clock (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            next_at DOUBLE PRECISION NOT NULL
         );
         CREATE TABLE IF NOT EXISTS factors (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -558,9 +568,9 @@ def item_start(item, today, hk, food):
 @app.route("/")
 @login_required
 def index():
-    period = request.args.get("period", "1")
+    period = request.args.get("period", DEFAULT_ORDER_PERIOD)
     if period not in PERIODS:
-        period = "1"
+        period = DEFAULT_ORDER_PERIOD
     days = int(period)
     today = date.today()
     language = session.get("language", "ja")
@@ -570,10 +580,12 @@ def index():
     ensure_inventory_batches(conn)
     hk = hk_done(conn, today)
     food = food_done(conn, today)
-    eff = effective_guests(conn, today, today + timedelta(days=60))
     items = conn.execute(
         "SELECT * FROM items WHERE category = 'アメニティ' ORDER BY name"
     ).fetchall()
+    planning_days = max([days, *(it["lead_days"] + 1 for it in items)])
+    # After HK or food usage is applied, the calculation starts tomorrow.
+    eff = effective_guests(conn, today, today + timedelta(days=planning_days))
     inventory_lots = []
     for batch in conn.execute(
         "SELECT b.id, b.item_id, b.qty, b.received_date, b.expiry_date, "
@@ -603,7 +615,7 @@ def index():
         p["due"] = min(p["due"], o["due_date"])
         arrivals.setdefault(o["item_id"], []).append((o["due_date"], o["qty"]))
 
-    dates = [today + timedelta(days=i) for i in range(7)]
+    dates = [today + timedelta(days=i) for i in range(days)]
     rows, forecast = [], []
     for it in items:
         usable_stock = conn.execute(
@@ -645,16 +657,21 @@ def index():
                           "low": remaining < it["min_stock"], "neg": remaining < 0})
         forecast.append({"name": it["name"], "cells": cells})
 
-    week_end = (today + timedelta(days=6)).isoformat()
+    period_end = dates[-1].isoformat()
+    reservation_summary = conn.execute(
+        "SELECT COUNT(*) AS bookings, COALESCE(SUM(guests), 0) AS guests "
+        "FROM reservations WHERE date BETWEEN ? AND ?",
+        (today.isoformat(), period_end),
+    ).fetchone()
     by_type = conn.execute(
         "SELECT COALESCE(NULLIF(group_type, ''), '不明') AS label, SUM(guests) AS n "
         "FROM reservations WHERE date BETWEEN ? AND ? GROUP BY label",
-        (today.isoformat(), week_end),
+        (today.isoformat(), period_end),
     ).fetchall()
     by_age = conn.execute(
         "SELECT COALESCE(NULLIF(age_group, ''), '不明') AS label, SUM(guests) AS n "
         "FROM reservations WHERE date BETWEEN ? AND ? GROUP BY label",
-        (today.isoformat(), week_end),
+        (today.isoformat(), period_end),
     ).fetchall()
     today_guests = conn.execute(
         "SELECT COALESCE(SUM(guests), 0) FROM reservations WHERE date = ?",
@@ -666,6 +683,7 @@ def index():
         "index.html", rows=rows, forecast=forecast, dates=dates,
         inventory_lots=inventory_lots, today=today,
         today_guests=today_guests, by_type=by_type, by_age=by_age,
+        reservation_summary=reservation_summary, period_days=days,
         period=period, periods=periods, period_label=periods[period], hk=hk, food=food,
     )
 
@@ -1157,14 +1175,61 @@ def parse_date(s):
     raise ValueError(f"日付の形式が正しくありません: {s}")
 
 
+def add_demo_reservation_if_due(conn, now, today):
+    # Claim the interval and insert the reservation in the same transaction.
+    claimed = conn.execute(
+        "INSERT INTO demo_reservation_clock (id, next_at) VALUES (1, ?) "
+        "ON CONFLICT (id) DO UPDATE SET next_at = excluded.next_at "
+        "WHERE demo_reservation_clock.next_at <= ?",
+        (now + 60, now),
+    )
+    if not claimed.rowcount:
+        conn.commit()
+        return False
+
+    booking_date = today + timedelta(days=random.randrange(DEMO_BOOKING_DAYS))
+    group = random.random() < 0.2
+    guests = random.randint(8, 20) if group else random.randint(1, 4)
+    conn.execute(
+        "INSERT INTO reservations (date, guests, age_group, group_type) VALUES (?,?,?,?)",
+        (booking_date.isoformat(), guests, random.choice(("20代", "30代", "40代")),
+         "団体" if group else "個人"),
+    )
+    conn.commit()
+    return True
+
+
+def run_demo_reservation_simulator():
+    while True:
+        conn = None
+        try:
+            conn = get_db()
+            add_demo_reservation_if_due(conn, time.time(), date.today())
+        except (sqlite3.Error, psycopg.Error):
+            app.logger.exception("Demo reservation could not be saved")
+        finally:
+            if conn is not None:
+                conn.close()
+        time.sleep(5)
+
+
+@app.cli.command("demo-reservations")
+def demo_reservations_worker():
+    init_db()
+    run_demo_reservation_simulator()
+
+
 @app.route("/reservations")
 @admin_required
 def reservations():
     conn = get_db()
+    today = date.today().isoformat()
     rows = conn.execute(
-        "SELECT * FROM reservations WHERE date >= ? ORDER BY date, id LIMIT 200",
-        (date.today().isoformat(),),
+        "SELECT *, COUNT(*) OVER () AS total_reservations FROM reservations "
+        "WHERE date >= ? ORDER BY date, id DESC LIMIT 200",
+        (today,),
     ).fetchall()
+    total_reservations = rows[0]["total_reservations"] if rows else 0
     age_groups = [r["label"] for r in conn.execute(
         "SELECT label FROM factors WHERE kind = 'age_group' ORDER BY label")]
     group_types = [r["label"] for r in conn.execute(
@@ -1172,7 +1237,8 @@ def reservations():
     conn.close()
     return render_template(
         "reservations.html", rows=rows, age_groups=age_groups,
-        group_types=group_types, today=date.today().isoformat(),
+        group_types=group_types, today=today, total_reservations=total_reservations,
+        demo_live=os.environ.get("DEMO_RESERVATIONS") == "1",
     )
 
 
@@ -1266,4 +1332,7 @@ def clear_reservations():
 
 if __name__ == "__main__":
     init_db()
-    app.run(debug=os.environ.get("FLASK_DEBUG") == "1")
+    debug = os.environ.get("FLASK_DEBUG") == "1"
+    if os.environ.get("DEMO_RESERVATIONS") == "1" and (not debug or is_running_from_reloader()):
+        Thread(target=run_demo_reservation_simulator, daemon=True).start()
+    app.run(debug=debug)

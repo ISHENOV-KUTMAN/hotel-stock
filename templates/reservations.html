@@ -36,6 +36,12 @@
 </form>
 
 <h3>{{ tr("登録済みの予約（本日以降）") }}</h3>
+<div id="reservation-list">
+  {% if language == "en" %}
+    <p>Total reservations <strong>{{ total_reservations }}</strong>{% if total_reservations > rows|length %} (showing {{ rows|length }}){% endif %}</p>
+  {% else %}
+    <p>予約合計 <strong>{{ total_reservations }}件</strong>{% if total_reservations > rows|length %}（{{ rows|length }}件を表示）{% endif %}</p>
+  {% endif %}
 <table>
   <tr><th>{{ tr("日付") }}</th><th>{{ tr("人数") }}</th><th>{{ tr("年代") }}</th><th>{{ tr("団体/個人") }}</th><th>{{ tr("削除") }}</th></tr>
   {% for r in rows %}
@@ -55,9 +61,29 @@
   <tr><td colspan="5">{{ tr("データがありません") }}</td></tr>
   {% endfor %}
 </table>
+</div>
 
 <form method="post" action="/reservations/clear" onsubmit="return confirm('{{ tr('すべて削除しますか？') }}')">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <button class="danger">{{ tr("予約データをすべて削除") }}</button>
 </form>
+{% if demo_live %}
+<script>
+  const reservationList = document.getElementById("reservation-list");
+  async function updateReservationList() {
+    try {
+      const response = await fetch({{ url_for('reservations') | tojson }}, {cache: "no-store"});
+      if (!response.ok || response.redirected) return;
+      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      const updatedList = page.getElementById("reservation-list");
+      if (updatedList && updatedList.innerHTML !== reservationList.innerHTML) {
+        reservationList.replaceChildren(...updatedList.children);
+      }
+    } finally {
+      window.setTimeout(() => updateReservationList().catch(console.error), 5000);
+    }
+  }
+  window.setTimeout(() => updateReservationList().catch(console.error), 5000);
+</script>
+{% endif %}
 {% endblock %}

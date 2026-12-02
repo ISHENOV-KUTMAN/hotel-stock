@@ -27,6 +27,16 @@
   {% endfor %}
 </p>
 
+{% if language == "en" %}
+<p>Next {{ period_days }} days ({{ dates[0] }} to {{ dates[-1] }}) ·
+   <strong>{{ reservation_summary.bookings }}</strong> reservations ·
+   <strong>{{ reservation_summary.guests }}</strong> guests</p>
+{% else %}
+<p>今後{{ period_days }}日間（{{ dates[0] }}～{{ dates[-1] }}）
+   予約 <strong>{{ reservation_summary.bookings }}件</strong>・
+   人数 <strong>{{ reservation_summary.guests }}人</strong></p>
+{% endif %}
+
 <h2>{{ tr("{period}、発注が必要なのは", period=period_label) }}</h2>
 <ul>
   {% for r in rows if r.order > 0 %}
@@ -139,6 +149,7 @@
 <p>{{ tr("黄色は期限が近いロット、赤は期限切れです。期限切れロットは使用可能在庫に含まれず、消費処理では差し引きません。") }}</p>
 
 <h2>{{ tr("日別の在庫予測（発注しない場合）") }}</h2>
+<div style="overflow-x: auto">
 <table>
   <tr>
     <th>{{ tr("品目") }}</th>
@@ -153,14 +164,15 @@
   </tr>
   {% endfor %}
 </table>
+</div>
 <p>{{ tr("黄色は最小在庫を下回る日、赤は在庫がなくなる日です。発注済みで入荷予定のある分は、入荷予定日に加算されています。") }}</p>
 
 <div class="box">
-  <h3>{{ tr("今後7日間：団体/個人") }}</h3>
+  <h3>{% if language == "en" %}Groups / Individuals{% else %}団体/個人{% endif %}</h3>
   <ul>{% for r in by_type %}<li>{{ tr(r.label) }}: {{ r.n }}{{ tr("人") }}</li>{% else %}<li>{{ tr("データなし") }}</li>{% endfor %}</ul>
 </div>
 <div class="box">
-  <h3>{{ tr("今後7日間：年代別") }}</h3>
+  <h3>{% if language == "en" %}By age group{% else %}年代別{% endif %}</h3>
   <ul>{% for r in by_age %}<li>{{ r.label }}: {{ r.n }}{{ tr("人") }}</li>{% else %}<li>{{ tr("データなし") }}</li>{% endfor %}</ul>
 </div>
 
